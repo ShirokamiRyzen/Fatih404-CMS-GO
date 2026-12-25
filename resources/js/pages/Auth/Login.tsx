@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { Lock, Terminal } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import PageTransition from '@/components/PageTransition';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -44,7 +44,6 @@ export default function Login() {
                                             name="login"
                                             type="text"
                                             autoComplete="username"
-                                            placeholder="fatih404 or you@example.com"
                                             required
                                         />
                                         {errors.login && <p className="text-xs text-destructive">{errors.login}</p>}
@@ -82,16 +81,6 @@ export default function Login() {
                         </Form>
                     </CardContent>
                 </Card>
-
-                <div className="rounded-lg border border-border/80 bg-card/60 px-4 py-3 text-xs text-muted-foreground flex items-start gap-2.5">
-                    <Terminal className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground" />
-                    <div>
-                        Public registration is disabled. Create accounts via CLI:
-                        <code className="mt-1 block rounded bg-muted px-2 py-1 font-mono text-[11px] text-foreground">
-                            go run . user:create
-                        </code>
-                    </div>
-                </div>
             </PageTransition>
         </div>
     );
