@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -74,6 +75,7 @@ const MCP_TOOLS = [
 ];
 
 export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[]; appUrl: string }) {
+    const confirm = useConfirm();
     const page = usePage<SharedProps>();
     const newToken = typeof page.flash?.new_token === 'string' ? page.flash.new_token : null;
     const baseUrl = appUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8000');
@@ -125,8 +127,14 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
     }
   }'`;
 
-    function revokeToken(token: APIToken) {
-        if (confirm(`Revoke token "${token.name}"? Any AI agent using it will lose access.`)) {
+    async function revokeToken(token: APIToken) {
+        const ok = await confirm({
+            title: `Revoke token "${token.name}"?`,
+            description: 'Any AI agent or script using this token will immediately lose access.',
+            confirmLabel: 'Revoke',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete(`/studio/api-tokens/${token.id}`);
         }
     }

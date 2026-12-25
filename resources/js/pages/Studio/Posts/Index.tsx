@@ -3,6 +3,7 @@ import { Clock, ExternalLink, Eye, MessageSquare, PenLine, Search, Trash2 } from
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import StudioLayout from '@/layouts/StudioLayout';
 import type { Paginator, Post } from '@/types';
@@ -14,6 +15,7 @@ export default function PostsIndex({
     posts: Paginator<Post>;
     filters: { q: string; status: string };
 }) {
+    const confirm = useConfirm();
     const [q, setQ] = useState(filters.q || '');
 
     function applyFilter(patch: Partial<{ q: string; status: string }>) {
@@ -29,8 +31,14 @@ export default function PostsIndex({
         applyFilter({ q: q.trim() });
     }
 
-    function handleDelete(post: Post) {
-        if (confirm(`Delete "${post.title}"?`)) {
+    async function handleDelete(post: Post) {
+        const ok = await confirm({
+            title: `Delete "${post.title}"?`,
+            description: 'This article and all its comments will be permanently deleted.',
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete(`/studio/posts/${post.id}`);
         }
     }

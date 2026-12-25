@@ -60,6 +60,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/studio/tags/{tag}", tags.Destroy).Name("studio.tags.destroy")
 
 		route.Get("/studio/comments", comments.Index).Name("studio.comments.index")
+		route.Patch("/studio/comments/{comment}", comments.Update).Name("studio.comments.update")
 		route.Delete("/studio/comments/{comment}", comments.Destroy).Name("studio.comments.destroy")
 
 		route.Get("/studio/users", users.Index).Name("studio.users.index")

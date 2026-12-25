@@ -1,16 +1,57 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import CommentContent from '@/components/CommentContent';
 import UserAvatar from '@/components/UserAvatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { Textarea } from '@/components/ui/textarea';
 import StudioLayout from '@/layouts/StudioLayout';
-import type { Comment, Paginator } from '@/types';
+import type { Comment, Paginator, SharedProps } from '@/types';
 
 export default function CommentsIndex({ comments }: { comments: Paginator<Comment> }) {
-    function handleDelete(comment: Comment) {
-        if (confirm('Delete this comment?')) {
-            router.delete(`/studio/comments/${comment.id}`);
+    const currentUser = usePage<SharedProps>().props.auth?.user;
+    const confirm = useConfirm();
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editBody, setEditBody] = useState('');
+    const [saving, setSaving] = useState(false);
+
+    function canEdit(comment: Comment): boolean {
+        if (!currentUser) return false;
+        if (currentUser.role === 'admin') return true;
+        return comment.user_id !== null && comment.user_id === currentUser.id;
+    }
+
+    function startEdit(comment: Comment) {
+        setEditingId(comment.id);
+        setEditBody(comment.body);
+    }
+
+    function submitEdit(commentId: number, e: React.FormEvent) {
+        e.preventDefault();
+        if (!editBody.trim()) return;
+        setSaving(true);
+        router.patch(
+            `/studio/comments/${commentId}`,
+            { body: editBody },
+            {
+                preserveScroll: true,
+                onSuccess: () => setEditingId(null),
+                onFinish: () => setSaving(false),
+            },
+        );
+    }
+
+    async function handleDelete(comment: Comment) {
+        const ok = await confirm({
+            title: 'Delete comment?',
+            description: `Delete this comment by ${comment.author_name}? This action cannot be undone.`,
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
+            router.delete(`/studio/comments/${comment.id}`, { preserveScroll: true });
         }
     }
 
@@ -59,18 +100,59 @@ export default function CommentsIndex({ comments }: { comments: Paginator<Commen
                                             </>
                                         )}
                                     </div>
-                                    <CommentContent body={comment.body} />
+                                    {editingId === comment.id ? (
+                                        <form onSubmit={(e) => submitEdit(comment.id, e)} className="space-y-2.5 pt-1">
+                                            <Textarea
+                                                value={editBody}
+                                                onChange={(e) => setEditBody(e.target.value)}
+                                                rows={3}
+                                                required
+                                            />
+                                            <div className="flex justify-end gap-2">
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => setEditingId(null)}
+                                                >
+                                                    Cancel
+                                                </Button>
+                                                <Button type="submit" size="sm" disabled={saving}>
+                                                    {saving ? 'Saving…' : 'Save Changes'}
+                                                </Button>
+                                            </div>
+                                        </form>
+                                    ) : (
+                                        <CommentContent body={comment.body} />
+                                    )}
                                 </div>
 
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="text-muted-foreground hover:text-destructive shrink-0"
-                                    onClick={() => handleDelete(comment)}
-                                    title="Delete comment"
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                    {canEdit(comment) && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="text-muted-foreground hover:text-foreground"
+                                            onClick={() =>
+                                                editingId === comment.id ? setEditingId(null) : startEdit(comment)
+                                            }
+                                            title="Edit comment"
+                                        >
+                                            <Pencil className="h-4 w-4" />
+                                        </Button>
+                                    )}
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="text-muted-foreground hover:text-destructive"
+                                        onClick={() => void handleDelete(comment)}
+                                        title="Delete comment"
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                </div>
                             </div>
                         ))}
                     </div>

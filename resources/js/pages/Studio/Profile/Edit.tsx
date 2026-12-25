@@ -6,6 +6,7 @@ import UserAvatar from '@/components/UserAvatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,6 +14,7 @@ import StudioLayout from '@/layouts/StudioLayout';
 import type { User } from '@/types';
 
 export default function ProfileEdit({ user }: { user: User }) {
+    const confirm = useConfirm();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [cropOpen, setCropOpen] = useState(false);
@@ -44,8 +46,14 @@ export default function ProfileEdit({ user }: { user: User }) {
         );
     }
 
-    function handleRemoveAvatar() {
-        if (confirm('Remove your profile photo?')) {
+    async function handleRemoveAvatar() {
+        const ok = await confirm({
+            title: 'Remove profile photo?',
+            description: 'Your avatar will revert to your initials.',
+            confirmLabel: 'Remove',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete('/studio/profile/avatar', { preserveScroll: true });
         }
     }

@@ -203,6 +203,48 @@ func TestCommentsSupportAnonymousAndAuthenticatedUsersWithLinkColor(t *testing.T
 	})
 }
 
+func TestCommentUpdateAuthorization(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User.State(factories.Admin))
+	author := client.Create(factories.User)
+	otherWriter := client.Create(factories.User)
+	post := client.Create(factories.Post.For(author), func(p *models.Post) {
+		p.Slug = "edit-comment-target"
+	})
+
+	comment := client.Create(factories.Comment, func(c *models.Comment) {
+		c.PostID = post.ID
+		c.UserID = &author.ID
+		c.AuthorName = author.Name
+		c.Body = "Original body"
+	})
+
+	// Another writer cannot edit someone else's comment.
+	client.ActingAs(&otherWriter).Patch(fmt.Sprintf("/studio/comments/%d", comment.ID), url.Values{
+		"body": {"Unauthorized edit"},
+	}).AssertForbidden()
+
+	// Author can edit their own comment.
+	client.ActingAs(&author).From("/posts/edit-comment-target").Patch(fmt.Sprintf("/studio/comments/%d", comment.ID), url.Values{
+		"body": {"Edited by author"},
+	}).AssertRedirect("/posts/edit-comment-target")
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"id":   comment.ID,
+		"body": "Edited by author",
+	})
+
+	// Admin can edit any comment.
+	client.ActingAs(&admin).From("/studio/comments").Patch(fmt.Sprintf("/studio/comments/%d", comment.ID), url.Values{
+		"body": {"Edited by admin"},
+	}).AssertRedirect("/studio/comments")
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"id":   comment.ID,
+		"body": "Edited by admin",
+	})
+}
+
 func TestMediaUploadRequiresAuthAndStoresImage(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	writer := client.Create(factories.User)

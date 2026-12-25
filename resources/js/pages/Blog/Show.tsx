@@ -1,9 +1,10 @@
 import { Form, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Clock, Eye, MessageSquare, Reply, Trash2 } from 'lucide-react';
+import { ArrowLeft, Clock, Eye, MessageSquare, Pencil, Reply, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import CommentContent from '@/components/CommentContent';
 import UserAvatar from '@/components/UserAvatar';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { sanitizeArticleHtml } from '@/lib/sanitize';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,11 +37,20 @@ function buildCommentTree(comments: Comment[]): CommentNode[] {
 export default function BlogShow({ post }: { post: Post }) {
     const page = usePage<SharedProps>();
     const currentUser = page.props.auth?.user;
-    const flashStatus = typeof page.flash?.status === 'string' ? page.flash.status : page.props.status;
+    const confirm = useConfirm();
     const [replyingToId, setReplyingToId] = useState<number | null>(null);
+    const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
+    const [editBody, setEditBody] = useState('');
+    const [editProcessing, setEditProcessing] = useState(false);
 
     const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
     const commentTree = useMemo(() => buildCommentTree(post.comments ?? []), [post.comments]);
+
+    function canEditComment(comment: Comment): boolean {
+        if (!currentUser) return false;
+        if (currentUser.role === 'admin') return true;
+        return comment.user_id !== null && comment.user_id === currentUser.id;
+    }
 
     function canDeleteComment(comment: Comment): boolean {
         if (!currentUser) return false;
@@ -49,12 +59,42 @@ export default function BlogShow({ post }: { post: Post }) {
         return post.user_id === currentUser.id;
     }
 
-    function deleteComment(commentId: number) {
-        router.delete(`/studio/comments/${commentId}`, { preserveScroll: true });
+    function startEditComment(comment: Comment) {
+        setReplyingToId(null);
+        setEditingCommentId(comment.id);
+        setEditBody(comment.body);
+    }
+
+    function submitEditComment(commentId: number, e: React.FormEvent) {
+        e.preventDefault();
+        if (!editBody.trim()) return;
+        setEditProcessing(true);
+        router.patch(
+            `/studio/comments/${commentId}`,
+            { body: editBody },
+            {
+                preserveScroll: true,
+                onSuccess: () => setEditingCommentId(null),
+                onFinish: () => setEditProcessing(false),
+            },
+        );
+    }
+
+    async function deleteComment(comment: Comment) {
+        const ok = await confirm({
+            title: 'Delete comment?',
+            description: `Are you sure you want to delete this comment by ${comment.author_name}? This action cannot be undone.`,
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
+            router.delete(`/studio/comments/${comment.id}`, { preserveScroll: true });
+        }
     }
 
     function renderCommentNode(comment: CommentNode, depth: number, idx: number) {
         const isReplying = replyingToId === comment.id;
+        const isEditing = editingCommentId === comment.id;
 
         return (
             <div key={comment.id} className="space-y-3">
@@ -94,18 +134,35 @@ export default function BlogShow({ post }: { post: Post }) {
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                                onClick={() => setReplyingToId(isReplying ? null : comment.id)}
+                                onClick={() => {
+                                    setEditingCommentId(null);
+                                    setReplyingToId(isReplying ? null : comment.id);
+                                }}
                             >
                                 <Reply className="h-3.5 w-3.5" />
                                 Reply
                             </Button>
 
+                            {canEditComment(comment) && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                    onClick={() => (isEditing ? setEditingCommentId(null) : startEditComment(comment))}
+                                    title="Edit comment"
+                                >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                            )}
+
                             {canDeleteComment(comment) && (
                                 <Button
+                                    type="button"
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                    onClick={() => deleteComment(comment.id)}
+                                    onClick={() => void deleteComment(comment)}
                                     title="Delete comment"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -114,7 +171,31 @@ export default function BlogShow({ post }: { post: Post }) {
                         </div>
                     </div>
 
-                    <CommentContent body={comment.body} />
+                    {isEditing ? (
+                        <form onSubmit={(e) => submitEditComment(comment.id, e)} className="space-y-3 pt-1">
+                            <Textarea
+                                value={editBody}
+                                onChange={(e) => setEditBody(e.target.value)}
+                                rows={3}
+                                required
+                            />
+                            <div className="flex justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setEditingCommentId(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="submit" size="sm" disabled={editProcessing}>
+                                    {editProcessing ? 'Saving…' : 'Save Changes'}
+                                </Button>
+                            </div>
+                        </form>
+                    ) : (
+                        <CommentContent body={comment.body} />
+                    )}
 
                     {isReplying && (
                         <div className="pt-3 mt-3 border-t border-border">
@@ -297,12 +378,6 @@ export default function BlogShow({ post }: { post: Post }) {
                             Comments ({post.comments?.length ?? 0})
                         </h2>
                     </div>
-
-                    {flashStatus && (
-                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300">
-                            {flashStatus}
-                        </div>
-                    )}
 
                     <div className="rounded-xl border border-border bg-card p-5">
                         <Form

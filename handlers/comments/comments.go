@@ -104,6 +104,41 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
+type UpdateComment struct {
+	Body string `json:"body"`
+}
+
+func (f *UpdateComment) Rules(_ *web.Request) (validation.Rules, error) {
+	return validation.For(f,
+		rule.Field(&f.Body, rule.Required, rule.Max(5000)),
+	), nil
+}
+
+func Update(r *web.Request) *web.Response {
+	comment, err := model.Query[models.Comment]().FromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := auth.Authorize(r, models.UpdateComment(&comment)); err != nil {
+		return web.Fail(err)
+	}
+
+	form, err := r.Validate[UpdateComment]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	comment.Body = strings.TrimSpace(form.Body)
+	if err := model.Save(r, &comment); err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "status", "Comment updated.")
+
+	return web.Back()
+}
+
 func Destroy(r *web.Request) *web.Response {
 	comment, err := model.Query[models.Comment]().With("post").FromRoute(r)
 	if err != nil {

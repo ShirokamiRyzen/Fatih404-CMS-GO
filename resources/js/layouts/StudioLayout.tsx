@@ -47,8 +47,7 @@ export default function StudioLayout({
     children: ReactNode;
 }) {
     const page = usePage<SharedProps>();
-    const { auth, name, status } = page.props;
-    const flashStatus = typeof page.flash?.status === 'string' ? page.flash.status : status;
+    const { auth, name } = page.props;
     const user = auth.user!;
     const currentUrl = page.url.split('?')[0];
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -243,11 +242,6 @@ export default function StudioLayout({
 
                 <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
                     <PageTransition className="space-y-6 min-w-0">
-                        {flashStatus && (
-                            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-700 dark:text-emerald-300">
-                                {flashStatus}
-                            </div>
-                        )}
                         {children}
                     </PageTransition>
                 </main>

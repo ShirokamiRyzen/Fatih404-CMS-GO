@@ -3,14 +3,23 @@ import { Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import StudioLayout from '@/layouts/StudioLayout';
 import type { Category } from '@/types';
 
 export default function CategoriesIndex({ categories }: { categories: Category[] }) {
-    function handleDelete(cat: Category) {
-        if (confirm(`Delete category "${cat.name}"?`)) {
+    const confirm = useConfirm();
+
+    async function handleDelete(cat: Category) {
+        const ok = await confirm({
+            title: `Delete category "${cat.name}"?`,
+            description: 'Posts in this category will remain published without a category.',
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete(`/studio/categories/${cat.id}`);
         }
     }

@@ -3,14 +3,23 @@ import { Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import StudioLayout from '@/layouts/StudioLayout';
 import type { Tag } from '@/types';
 
 export default function TagsIndex({ tags }: { tags: Tag[] }) {
-    function handleDelete(tag: Tag) {
-        if (confirm(`Delete topic #${tag.name}?`)) {
+    const confirm = useConfirm();
+
+    async function handleDelete(tag: Tag) {
+        const ok = await confirm({
+            title: `Delete topic #${tag.name}?`,
+            description: 'This topic hashtag will be detached from all articles.',
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete(`/studio/tags/${tag.id}`);
         }
     }

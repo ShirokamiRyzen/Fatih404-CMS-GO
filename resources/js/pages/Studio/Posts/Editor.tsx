@@ -17,6 +17,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -178,8 +179,17 @@ export default function PostEditor({
         }
     }
 
-    function handleDelete() {
-        if (post && confirm(`Delete "${post.title}"?`)) {
+    const confirm = useConfirm();
+
+    async function handleDelete() {
+        if (!post) return;
+        const ok = await confirm({
+            title: `Delete "${post.title}"?`,
+            description: 'This article and all its comments will be permanently deleted.',
+            confirmLabel: 'Delete',
+            variant: 'destructive',
+        });
+        if (ok) {
             router.delete(`/studio/posts/${post.id}`);
         }
     }
