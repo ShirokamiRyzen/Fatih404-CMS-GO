@@ -227,6 +227,36 @@ sudo certbot --nginx -d domainanda.com
 
 ---
 
+## CI/CD Auto-Deploy (GitHub Actions)
+
+Repository ini sudah menyertakan dua workflow GitHub Actions untuk auto-deploy setiap kali ada commit baru di branch `main`:
+
+- **Docker**: [`.github/workflows/deploy-docker.yml`](.github/workflows/deploy-docker.yml)
+- **Systemd**: [`.github/workflows/deploy-systemd.yml`](.github/workflows/deploy-systemd.yml)
+
+Kedua workflow tersebut **nonaktif secara default** (`vars.ENABLE_DOCKER_DEPLOY == 'true'` / `vars.ENABLE_SYSTEMD_DEPLOY == 'true'`) agar tidak gagal sebelum Anda selesai menyiapkan VPS.
+
+### 1. Tambahkan Repository Secrets
+Di GitHub repo → **Settings → Secrets and variables → Actions → Secrets**, tambahkan:
+
+| Secret | Contoh Nilai | Keterangan |
+| --- | --- | --- |
+| `VPS_HOST` | `123.45.67.89` | IP atau domain VPS |
+| `VPS_USER` | `root` atau `ubuntu` | User SSH VPS |
+| `VPS_SSH_KEY` | `-----BEGIN OPENSSH PRIVATE KEY-----...` | Private key SSH |
+| `VPS_PORT` | `22` | Opsional (default `22`) |
+| `VPS_APP_DIR` | `/var/www/cms` | Direktori aplikasi di VPS |
+
+### 2. Aktifkan Salah Satu Workflow
+Di tab **Variables** (masih di **Secrets and variables → Actions**), tambahkan variable sesuai metode deploy pilihan Anda:
+
+- Untuk **Docker**: `ENABLE_DOCKER_DEPLOY` = `true`
+- Untuk **Systemd**: `ENABLE_SYSTEMD_DEPLOY` = `true` (opsional: `VPS_ARCH` = `amd64` / `arm64`, `SYSTEMD_SERVICE` = `cms`)
+
+Anda juga tetap bisa memicu deploy secara manual kapan saja lewat tab **Actions → Run workflow**.
+
+---
+
 ## Menghubungkan AI Agent (MCP & REST API)
 
 1. Login ke Studio (`/login`) → buka menu **API & MCP** (`/studio/api-mcp`).

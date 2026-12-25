@@ -1,0 +1,71 @@
+name: Deploy (Systemd)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-systemd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build Binary & Restart Systemd Service
+    runs-on: ubuntu-latest
+    # Disabled by default. Set repository variable ENABLE_SYSTEMD_DEPLOY=true to enable auto-deploy on push.
+    if: vars.ENABLE_SYSTEMD_DEPLOY == 'true' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build Linux binary
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: ${{ vars.VPS_ARCH || 'amd64' }}
+        run: go build -ldflags="-s -w" -o app.new .
+
+      - name: Upload binary and public assets to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: 'app.new,public'
+          target: ${{ secrets.VPS_APP_DIR }}
+
+      - name: Migrate database and restart systemd service
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            cd "${{ secrets.VPS_APP_DIR }}"
+            chmod +x app.new
+            mv app.new app
+            ./app migrate --force
+            sudo systemctl restart "${{ vars.SYSTEMD_SERVICE || 'cms' }}"
