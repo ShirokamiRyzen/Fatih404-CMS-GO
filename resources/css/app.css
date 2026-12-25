@@ -1,0 +1,185 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@source '../js';
+@source not '../../storage';
+
+@theme inline {
+    --font-sans:
+        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif:
+        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+    --background: #fafaf9;
+    --foreground: #18181b;
+    --card: #ffffff;
+    --card-foreground: #18181b;
+    --popover: #ffffff;
+    --popover-foreground: #18181b;
+    --primary: #18181b;
+    --primary-foreground: #fafafa;
+    --secondary: #f4f4f5;
+    --secondary-foreground: #18181b;
+    --muted: #f4f4f5;
+    --muted-foreground: #71717a;
+    --accent: #f4f4f5;
+    --accent-foreground: #18181b;
+    --destructive: #dc2626;
+    --destructive-foreground: #fafafa;
+    --border: #e4e4e7;
+    --input: #e4e4e7;
+    --ring: #18181b;
+    --radius: 0.5rem;
+}
+
+.dark {
+    --background: #0c0c0e;
+    --foreground: #f4f4f5;
+    --card: #141417;
+    --card-foreground: #f4f4f5;
+    --popover: #141417;
+    --popover-foreground: #f4f4f5;
+    --primary: #fafafa;
+    --primary-foreground: #18181b;
+    --secondary: #1e1e22;
+    --secondary-foreground: #f4f4f5;
+    --muted: #1c1c20;
+    --muted-foreground: #a1a1aa;
+    --accent: #1e1e22;
+    --accent-foreground: #f4f4f5;
+    --destructive: #ef4444;
+    --destructive-foreground: #fafafa;
+    --border: #27272a;
+    --input: #27272a;
+    --ring: #e4e4e7;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html {
+        color-scheme: light;
+    }
+
+    html.dark {
+        color-scheme: dark;
+    }
+
+    body {
+        @apply bg-background text-foreground font-sans antialiased transition-colors duration-200 selection:bg-primary selection:text-primary-foreground;
+    }
+}
+
+/* Editorial rich-text prose */
+.prose-editorial {
+    @apply text-foreground/90 leading-relaxed text-[16.5px];
+}
+
+.prose-editorial > * + * {
+    @apply mt-5;
+}
+
+.prose-editorial h1 {
+    @apply font-serif text-3xl font-semibold tracking-tight text-foreground mt-8 mb-3;
+}
+
+.prose-editorial h2 {
+    @apply font-serif text-2xl font-semibold tracking-tight text-foreground mt-8 mb-3;
+}
+
+.prose-editorial h3 {
+    @apply text-lg font-semibold tracking-tight text-foreground mt-6 mb-2;
+}
+
+.prose-editorial p {
+    @apply leading-7;
+}
+
+.prose-editorial a {
+    @apply text-foreground underline decoration-muted-foreground underline-offset-4 hover:decoration-foreground transition-colors;
+}
+
+.prose-editorial ul {
+    @apply list-disc pl-6 space-y-1.5;
+}
+
+.prose-editorial ol {
+    @apply list-decimal pl-6 space-y-1.5;
+}
+
+.prose-editorial blockquote {
+    @apply border-l-2 border-border pl-4 italic text-muted-foreground;
+}
+
+.prose-editorial pre {
+    @apply rounded-lg bg-zinc-950 text-zinc-100 border border-border p-4 overflow-x-auto text-sm font-mono;
+}
+
+.prose-editorial code {
+    @apply rounded bg-muted px-1.5 py-0.5 text-[0.875em] font-mono text-foreground;
+}
+
+.prose-editorial pre code {
+    @apply bg-transparent p-0 text-inherit;
+}
+
+.prose-editorial img {
+    @apply rounded-lg border border-border max-w-full h-auto my-6;
+}
+
+.prose-editorial video {
+    @apply rounded-lg border border-border w-full max-h-[520px] bg-black my-6;
+}
+
+.prose-editorial iframe {
+    @apply rounded-lg border border-border w-full aspect-video my-6;
+}
+
+.prose-editorial hr {
+    @apply border-border my-8;
+}
+
+/* TipTap editor placeholder */
+.tiptap p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    color: var(--muted-foreground);
+    pointer-events: none;
+    height: 0;
+}
+
+.tiptap:focus {
+    outline: none;
+}

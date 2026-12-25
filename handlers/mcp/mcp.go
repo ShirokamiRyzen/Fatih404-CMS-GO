@@ -1,0 +1,623 @@
+package mcp
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/date"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/models"
+)
+
+type rpcRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      any             `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type rpcResponse struct {
+	JSONRPC string    `json:"jsonrpc"`
+	ID      any       `json:"id"`
+	Result  any       `json:"result,omitempty"`
+	Error   *rpcError `json:"error,omitempty"`
+}
+
+func Handle(r *web.Request) *web.Response {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return rpcErr(nil, -32700, "Failed to read request body")
+	}
+
+	var req rpcRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return rpcErr(nil, -32700, "Invalid JSON-RPC payload")
+	}
+
+	switch req.Method {
+	case "initialize":
+		return rpcOK(req.ID, map[string]any{
+			"protocolVersion": "2025-03-26",
+			"capabilities": map[string]any{
+				"tools":     map[string]any{},
+				"resources": map[string]any{},
+			},
+			"serverInfo": map[string]any{
+				"name":    "fatih404-cms",
+				"version": "1.0.0",
+			},
+		})
+	case "notifications/initialized":
+		return web.NoContent()
+	case "ping":
+		return rpcOK(req.ID, map[string]any{})
+	case "tools/list":
+		return rpcOK(req.ID, map[string]any{"tools": toolDefinitions()})
+	case "tools/call":
+		return handleToolCall(r, req)
+	case "resources/list":
+		return rpcOK(req.ID, map[string]any{"resources": resourceDefinitions()})
+	case "resources/read":
+		return handleResourceRead(r, req)
+	default:
+		return rpcErr(req.ID, -32601, fmt.Sprintf("Method not found: %s", req.Method))
+	}
+}
+
+func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
+	var params struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		return rpcErr(req.ID, -32602, "Invalid tools/call params")
+	}
+
+	user := models.CurrentUser(r)
+	var result any
+	var toolErr error
+
+	switch params.Name {
+	case "list_posts":
+		result, toolErr = callListPosts(r, user, params.Arguments)
+	case "get_post":
+		result, toolErr = callGetPost(r, params.Arguments)
+	case "create_post":
+		result, toolErr = callCreatePost(r, user, params.Arguments)
+	case "update_post":
+		result, toolErr = callUpdatePost(r, params.Arguments)
+	case "delete_post":
+		result, toolErr = callDeletePost(r, params.Arguments)
+	case "list_categories":
+		result, toolErr = model.Query[models.Category]().OrderBy("name").WithCount("posts").Get(r)
+	case "create_category":
+		result, toolErr = callCreateCategory(r, params.Arguments)
+	case "list_tags":
+		result, toolErr = model.Query[models.Tag]().OrderBy("name").WithCount("posts").Get(r)
+	case "list_comments":
+		result, toolErr = callListComments(r, user, params.Arguments)
+	default:
+		return rpcErr(req.ID, -32602, fmt.Sprintf("Unknown tool: %s", params.Name))
+	}
+
+	if toolErr != nil {
+		return rpcOK(req.ID, map[string]any{
+			"isError": true,
+			"content": []map[string]any{{"type": "text", "text": toolErr.Error()}},
+		})
+	}
+
+	encoded, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return rpcErr(req.ID, -32603, "Failed to encode tool result")
+	}
+
+	return rpcOK(req.ID, map[string]any{
+		"isError": false,
+		"content": []map[string]any{{"type": "text", "text": string(encoded)}},
+	})
+}
+
+func callListPosts(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		Status string `json:"status"`
+		Query  string `json:"q"`
+		Limit  int    `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	limit := args.Limit
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+
+	q := model.Query[models.Post]().
+		With("user", "category", "tags").
+		WithCount("comments").
+		Latest("updated_at").
+		Limit(limit)
+
+	if !user.IsAdmin() {
+		q = q.WhereEq("user_id", user.ID)
+	}
+	if args.Status == string(models.StatusDraft) || args.Status == string(models.StatusPublished) {
+		q = q.WhereEq("status", args.Status)
+	}
+	if args.Query != "" {
+		q = q.WhereContains("title", args.Query)
+	}
+
+	return q.Get(r)
+}
+
+func callGetPost(r *web.Request, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID   int64  `json:"id"`
+		Slug string `json:"slug"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+
+	q := model.Query[models.Post]().With("user", "category", "tags", "comments")
+	var post models.Post
+	var err error
+	if args.ID > 0 {
+		post, err = q.Find(r, args.ID)
+	} else if args.Slug != "" {
+		post, err = q.WhereEq("slug", args.Slug).First(r)
+	} else {
+		return nil, fmt.Errorf("provide id or slug")
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if err := auth.Authorize(r, models.UpdatePost(&post)); err != nil {
+		return nil, err
+	}
+
+	return post, nil
+}
+
+func callCreatePost(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		Title        string   `json:"title"`
+		Content      string   `json:"content"`
+		Excerpt      string   `json:"excerpt"`
+		CoverImage   string   `json:"cover_image"`
+		CategorySlug string   `json:"category_slug"`
+		CategoryID   *int64   `json:"category_id"`
+		Tags         []string `json:"tags"`
+		Status       string   `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+
+	title := strings.TrimSpace(args.Title)
+	if title == "" {
+		return nil, fmt.Errorf("title is required")
+	}
+	if strings.TrimSpace(args.Content) == "" {
+		return nil, fmt.Errorf("content is required")
+	}
+
+	catID := args.CategoryID
+	if catID == nil && strings.TrimSpace(args.CategorySlug) != "" {
+		cat, err := model.Query[models.Category]().WhereEq("slug", strings.TrimSpace(args.CategorySlug)).First(r)
+		if err != nil {
+			return nil, fmt.Errorf("category %q not found", args.CategorySlug)
+		}
+		catID = &cat.ID
+	}
+
+	status := models.StatusDraft
+	var publishedAt *time.Time
+	if args.Status == string(models.StatusPublished) {
+		status = models.StatusPublished
+		now := date.Now(r)
+		publishedAt = &now
+	}
+
+	slug, err := actions.UniquePostSlug(r, title, publishedAt, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	var excerpt, cover *string
+	if s := strings.TrimSpace(args.Excerpt); s != "" {
+		excerpt = &s
+	}
+	if s := strings.TrimSpace(args.CoverImage); s != "" {
+		cover = &s
+	}
+
+	post := models.Post{
+		UserID:      user.ID,
+		CategoryID:  catID,
+		Title:       title,
+		Slug:        slug,
+		Excerpt:     excerpt,
+		Content:     args.Content,
+		CoverImage:  cover,
+		Status:      status,
+		ReadingTime: actions.EstimateReadingTime(args.Content),
+		PublishedAt: publishedAt,
+	}
+
+	if err := model.Create(r, &post); err != nil {
+		return nil, err
+	}
+
+	if len(args.Tags) > 0 {
+		if err := actions.SyncPostTags(r, &post, args.Tags); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := model.Load(r, &post, "user", "category", "tags"); err != nil {
+		return nil, err
+	}
+
+	return post, nil
+}
+
+func callUpdatePost(r *web.Request, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID           int64    `json:"id"`
+		Title        *string  `json:"title"`
+		Content      *string  `json:"content"`
+		Excerpt      *string  `json:"excerpt"`
+		CoverImage   *string  `json:"cover_image"`
+		CategorySlug *string  `json:"category_slug"`
+		CategoryID   *int64   `json:"category_id"`
+		Tags         []string `json:"tags"`
+		HasTags      bool     `json:"-"`
+		Status       *string  `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.ID <= 0 {
+		return nil, fmt.Errorf("id is required")
+	}
+
+	var rawMap map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &rawMap)
+	_, args.HasTags = rawMap["tags"]
+
+	post, err := model.Find[models.Post](r, args.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := auth.Authorize(r, models.UpdatePost(&post)); err != nil {
+		return nil, err
+	}
+
+	if args.Title != nil {
+		title := strings.TrimSpace(*args.Title)
+		if title != "" && title != post.Title {
+			slug, err := actions.UniquePostSlug(r, title, post.PublishedAt, post.ID)
+			if err != nil {
+				return nil, err
+			}
+			post.Title = title
+			post.Slug = slug
+		}
+	}
+	if args.Content != nil {
+		post.Content = *args.Content
+		post.ReadingTime = actions.EstimateReadingTime(*args.Content)
+	}
+	if args.Excerpt != nil {
+		s := strings.TrimSpace(*args.Excerpt)
+		if s == "" {
+			post.Excerpt = nil
+		} else {
+			post.Excerpt = &s
+		}
+	}
+	if args.CoverImage != nil {
+		s := strings.TrimSpace(*args.CoverImage)
+		if s == "" {
+			post.CoverImage = nil
+		} else {
+			post.CoverImage = &s
+		}
+	}
+	if args.CategoryID != nil {
+		post.CategoryID = args.CategoryID
+	} else if args.CategorySlug != nil && strings.TrimSpace(*args.CategorySlug) != "" {
+		cat, err := model.Query[models.Category]().WhereEq("slug", strings.TrimSpace(*args.CategorySlug)).First(r)
+		if err != nil {
+			return nil, fmt.Errorf("category %q not found", *args.CategorySlug)
+		}
+		post.CategoryID = &cat.ID
+	}
+	if args.Status != nil && (*args.Status == string(models.StatusDraft) || *args.Status == string(models.StatusPublished)) {
+		post.Status = models.PostStatus(*args.Status)
+		if post.Status == models.StatusPublished && post.PublishedAt == nil {
+			now := date.Now(r)
+			post.PublishedAt = &now
+		}
+	}
+
+	if err := model.Save(r, &post); err != nil {
+		return nil, err
+	}
+
+	if args.HasTags {
+		if err := actions.SyncPostTags(r, &post, args.Tags); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := model.Load(r, &post, "user", "category", "tags"); err != nil {
+		return nil, err
+	}
+
+	return post, nil
+}
+
+func callDeletePost(r *web.Request, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.ID <= 0 {
+		return nil, fmt.Errorf("id is required")
+	}
+
+	post, err := model.Find[models.Post](r, args.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := auth.Authorize(r, models.DeletePost(&post)); err != nil {
+		return nil, err
+	}
+
+	if err := model.Delete(r, &post); err != nil {
+		return nil, err
+	}
+
+	return map[string]any{"deleted": true, "id": args.ID}, nil
+}
+
+func callCreateCategory(r *web.Request, raw json.RawMessage) (any, error) {
+	if err := auth.Authorize(r, models.ManageCategories()); err != nil {
+		return nil, err
+	}
+
+	var args struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+
+	name := strings.TrimSpace(args.Name)
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+
+	slug := actions.Slugify(name)
+	var desc *string
+	if s := strings.TrimSpace(args.Description); s != "" {
+		desc = &s
+	}
+
+	cat := models.Category{Name: name, Slug: slug, Description: desc}
+	if err := model.Create(r, &cat); err != nil {
+		return nil, err
+	}
+
+	return cat, nil
+}
+
+func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		PostID int64 `json:"post_id"`
+		Limit  int   `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	limit := args.Limit
+	if limit <= 0 || limit > 50 {
+		limit = 25
+	}
+
+	q := model.Query[models.Comment]().With("post", "user").Latest("created_at").Limit(limit)
+	if args.PostID > 0 {
+		q = q.WhereEq("post_id", args.PostID)
+	}
+	if !user.IsAdmin() {
+		q = q.HasWhere("post", func(pq *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return pq.WhereEq("user_id", user.ID)
+		})
+	}
+
+	return q.Get(r)
+}
+
+func handleResourceRead(r *web.Request, req rpcRequest) *web.Response {
+	var params struct {
+		URI string `json:"uri"`
+	}
+	if err := json.Unmarshal(req.Params, &params); err != nil {
+		return rpcErr(req.ID, -32602, "Invalid resources/read params")
+	}
+
+	var data any
+	var err error
+	switch params.URI {
+	case "blog://posts":
+		data, err = callListPosts(r, models.CurrentUser(r), nil)
+	case "blog://categories":
+		data, err = model.Query[models.Category]().OrderBy("name").Get(r)
+	case "blog://tags":
+		data, err = model.Query[models.Tag]().OrderBy("name").Get(r)
+	default:
+		return rpcErr(req.ID, -32602, fmt.Sprintf("Unknown resource URI: %s", params.URI))
+	}
+	if err != nil {
+		return rpcErr(req.ID, -32603, err.Error())
+	}
+
+	encoded, _ := json.MarshalIndent(data, "", "  ")
+	return rpcOK(req.ID, map[string]any{
+		"contents": []map[string]any{
+			{"uri": params.URI, "mimeType": "application/json", "text": string(encoded)},
+		},
+	})
+}
+
+func toolDefinitions() []map[string]any {
+	return []map[string]any{
+		{
+			"name":        "list_posts",
+			"description": "List blog posts accessible to the authenticated user (Admin sees all, Writer sees own).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"status": map[string]any{"type": "string", "enum": []string{"draft", "published"}},
+					"q":      map[string]any{"type": "string", "description": "Search title substring"},
+					"limit":  map[string]any{"type": "integer", "default": 20},
+				},
+			},
+		},
+		{
+			"name":        "get_post",
+			"description": "Get a single blog post by id or slug.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"id":   map[string]any{"type": "integer"},
+					"slug": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "create_post",
+			"description": "Create a new blog post with rich HTML content, optional category, hashtags/topics, and draft/published status.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"title", "content"},
+				"properties": map[string]any{
+					"title":         map[string]any{"type": "string"},
+					"content":       map[string]any{"type": "string", "description": "HTML rich text content"},
+					"excerpt":       map[string]any{"type": "string"},
+					"cover_image":   map[string]any{"type": "string"},
+					"category_slug": map[string]any{"type": "string"},
+					"category_id":   map[string]any{"type": "integer"},
+					"tags":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"status":        map[string]any{"type": "string", "enum": []string{"draft", "published"}, "default": "draft"},
+				},
+			},
+		},
+		{
+			"name":        "update_post",
+			"description": "Update an existing blog post by id.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id":            map[string]any{"type": "integer"},
+					"title":         map[string]any{"type": "string"},
+					"content":       map[string]any{"type": "string"},
+					"excerpt":       map[string]any{"type": "string"},
+					"cover_image":   map[string]any{"type": "string"},
+					"category_slug": map[string]any{"type": "string"},
+					"category_id":   map[string]any{"type": "integer"},
+					"tags":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"status":        map[string]any{"type": "string", "enum": []string{"draft", "published"}},
+				},
+			},
+		},
+		{
+			"name":        "delete_post",
+			"description": "Delete a blog post by id.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id": map[string]any{"type": "integer"},
+				},
+			},
+		},
+		{
+			"name":        "list_categories",
+			"description": "List all blog categories with post counts.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			"name":        "create_category",
+			"description": "Create a new category (Admin only).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"name"},
+				"properties": map[string]any{
+					"name":        map[string]any{"type": "string"},
+					"description": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "list_tags",
+			"description": "List all topic hashtags with post counts.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			"name":        "list_comments",
+			"description": "List comments on accessible posts.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"post_id": map[string]any{"type": "integer"},
+					"limit":   map[string]any{"type": "integer", "default": 25},
+				},
+			},
+		},
+	}
+}
+
+func resourceDefinitions() []map[string]any {
+	return []map[string]any{
+		{"uri": "blog://posts", "name": "Blog Posts", "mimeType": "application/json"},
+		{"uri": "blog://categories", "name": "Categories", "mimeType": "application/json"},
+		{"uri": "blog://tags", "name": "Topics & Hashtags", "mimeType": "application/json"},
+	}
+}
+
+func rpcOK(id any, result any) *web.Response {
+	return web.JSON(rpcResponse{
+		JSONRPC: "2.0",
+		ID:      id,
+		Result:  result,
+	})
+}
+
+func rpcErr(id any, code int, message string) *web.Response {
+	return web.JSON(rpcResponse{
+		JSONRPC: "2.0",
+		ID:      id,
+		Error:   &rpcError{Code: code, Message: message},
+	})
+}

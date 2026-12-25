@@ -1,0 +1,17 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+    volumes:
+      - ./.env:/app/.env:ro
+      - ./storage/app/public:/app/storage/app/public
+      - ./storage/app/private:/app/storage/app/private
+      - ./storage/logs:/app/storage/logs
+    restart: unless-stopped

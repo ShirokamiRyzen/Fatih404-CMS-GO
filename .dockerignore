@@ -1,0 +1,14 @@
+.git
+.gitignore
+.gitattributes
+node_modules
+app.exe
+.env
+.env.*
+storage/app/public/*
+storage/framework/*
+storage/logs/*
+public/build
+bootstrap/ssr
+tests
+*.md

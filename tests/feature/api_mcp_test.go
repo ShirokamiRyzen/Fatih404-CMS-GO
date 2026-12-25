@@ -1,0 +1,153 @@
+package feature_test
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/url"
+	"testing"
+
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/models"
+	"app/tests"
+)
+
+func seedToken(t *testing.T, client *laraveltest.Client, user models.User, plain string) models.APIToken {
+	t.Helper()
+	sum := sha256.Sum256([]byte(plain))
+	tok := models.APIToken{
+		UserID:      user.ID,
+		Name:        "Test Agent",
+		TokenHash:   hex.EncodeToString(sum[:]),
+		TokenPrefix: plain[:12],
+	}
+	if err := model.Create(client.Context(), &tok); err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+func TestStudioAPITokenCreationAndRevocation(t *testing.T) {
+	client := tests.New(t)
+	writer := client.Create(factories.User)
+
+	client.ActingAs(&writer).Get("/studio/api-mcp").AssertOK().AssertInertia("Studio/Developer/Index")
+
+	client.ActingAs(&writer).From("/studio/api-mcp").Post("/studio/api-tokens", url.Values{
+		"name": {"My AI Agent"},
+	}).AssertRedirectBack()
+
+	client.AssertDatabaseHas("api_tokens", db.Values{
+		"user_id": writer.ID,
+		"name":    "My AI Agent",
+	})
+
+	tok, err := model.Query[models.APIToken]().WhereEq("user_id", writer.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&writer).From("/studio/api-mcp").Delete(client.Route("studio.tokens.destroy", &tok)).AssertRedirectBack()
+	client.AssertDatabaseMissing("api_tokens", db.Values{"id": tok.ID})
+}
+
+func TestRestAPIV1WithBearerTokenAndRoleAuthorization(t *testing.T) {
+	client := tests.New(t)
+	writer := client.Create(factories.User)
+	otherWriter := client.Create(factories.User)
+
+	const plainToken = "cms_test_token_1234567890abcdef1234567890abcdef"
+	const otherToken = "cms_other_token_1234567890abcdef1234567890abcd"
+	seedToken(t, client, writer, plainToken)
+	seedToken(t, client, otherWriter, otherToken)
+
+	client.GetJSON("/api/v1/me").AssertUnauthorized()
+
+	client.WithToken(plainToken).GetJSON("/api/v1/me").AssertOK().AssertJSON(map[string]any{
+		"username": writer.Username,
+		"role":     "writer",
+	})
+
+	client.WithToken(plainToken).PostJSON("/api/v1/posts", map[string]any{
+		"title":   "API Published Article",
+		"content": "<p>Written via REST API</p>",
+		"tags":    []string{"api", "golang"},
+		"status":  "published",
+	}).AssertCreated().AssertJSONPath("data.title", "API Published Article")
+
+	post, err := model.Query[models.Post]().WhereEq("title", "API Published Article").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Writer cannot create categories (Admin only).
+	client.WithToken(plainToken).PostJSON("/api/v1/categories", map[string]any{
+		"name": "Restricted",
+	}).AssertForbidden()
+
+	// Other writer's token cannot update or delete this post.
+	postURL := fmt.Sprintf("/api/v1/posts/%d", post.ID)
+	client.WithToken(otherToken).PutJSON(postURL, map[string]any{"title": "Hijacked"}).AssertForbidden()
+	client.WithToken(otherToken).DeleteJSON(postURL).AssertForbidden()
+
+	// Owner can update and delete.
+	client.WithToken(plainToken).PutJSON(postURL, map[string]any{"title": "Updated via API"}).
+		AssertOK().
+		AssertJSONPath("data.title", "Updated via API")
+	client.WithToken(plainToken).DeleteJSON(postURL).AssertNoContent()
+}
+
+func TestMCPServerProtocolAndTools(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User.State(factories.Admin))
+	const token = "cms_mcp_admin_1234567890abcdef1234567890abcdef"
+	seedToken(t, client, admin, token)
+
+	client.PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+	}).AssertUnauthorized()
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+	}).AssertOK().AssertJSONPath("result.serverInfo.name", "fatih404-cms")
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/list",
+	}).AssertOK().AssertJSONCount("result.tools", 9)
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      3,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "create_post",
+			"arguments": map[string]any{
+				"title":   "Written by MCP Agent",
+				"content": "<p>Hello from MCP!</p>",
+				"tags":    []string{"mcp", "ai"},
+				"status":  "published",
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseHas("posts", db.Values{
+		"title":  "Written by MCP Agent",
+		"status": "published",
+	})
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      4,
+		"method":  "resources/list",
+	}).AssertOK().AssertJSONCount("result.resources", 3)
+}
