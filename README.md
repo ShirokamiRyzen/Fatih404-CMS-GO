@@ -241,21 +241,11 @@ volumes:
 ```
 Pastikan folder tersebut memiliki izin tulis untuk user container, lalu jalankan `docker compose up -d`.
 
-### 2. Ubah Direktori Lokal lewat `bootstrap/app.go`
-Anda bisa menimpa root folder dan URL mount disk `public` menggunakan fungsi `Configure` di [bootstrap/app.go](bootstrap/app.go):
-```go
-func Options() laravel.Options {
-	return laravel.Options{
-		Configure: func(cfg *config.Config, env *config.Env) {
-			cfg.Filesystems.Disks["public"] = config.LocalDisk{
-				Root:   "/var/data/cms-media", // path absolut atau relatif
-				Mount:  "/storage",
-				Public: true,
-			}
-		},
-		// ...
-	}
-}
+### 2. Ubah Direktori Lokal lewat `.env` (Anti-Conflict saat `git pull`)
+Atur variabel berikut di `.env` (jika dikosongkan, otomatis memakai default `storage/app/public` dan `/storage`):
+```ini
+PUBLIC_STORAGE_ROOT=/var/data/cms-media
+PUBLIC_STORAGE_MOUNT=/storage
 ```
 Untuk mengubah nama subfolder (`uploads/images`, `uploads/videos`, `uploads/avatars`), ubah langsung pada [handlers/media/media.go](handlers/media/media.go) dan [handlers/profile/profile.go](handlers/profile/profile.go).
 

@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"strings"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -23,6 +25,7 @@ import (
 
 func Options() laravel.Options {
 	return laravel.Options{
+		Configure: configure,
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,
@@ -64,4 +67,27 @@ func share(r *web.Request) (inertia.Props, error) {
 			"user": models.CurrentUser(r),
 		},
 	}, nil
+}
+
+func configure(cfg *config.Config, env *config.Env) {
+	root := strings.TrimSpace(env.String("PUBLIC_STORAGE_ROOT"))
+	mount := strings.TrimSpace(env.String("PUBLIC_STORAGE_MOUNT"))
+	if root == "" && mount == "" {
+		return
+	}
+
+	if root == "" {
+		root = "storage/app/public"
+	}
+	if mount == "" {
+		mount = "/storage"
+	} else if !strings.HasPrefix(mount, "/") {
+		mount = "/" + mount
+	}
+
+	cfg.Filesystems.Disks["public"] = config.LocalDisk{
+		Root:   root,
+		Mount:  mount,
+		Public: true,
+	}
 }
