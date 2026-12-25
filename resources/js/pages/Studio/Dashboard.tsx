@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Clock, Eye, FileText, MessageSquare, PenLine } from 'lucide-react';
+import { Clock, Eye, FileText, Globe, MessageSquare, PenLine } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,10 +20,34 @@ export default function Dashboard({
     recentPosts: Post[];
 }) {
     const cards = [
-        { label: 'Total Articles', value: stats.total_posts },
-        { label: 'Published', value: stats.published_posts },
-        { label: 'Total Views', value: stats.total_views },
-        { label: 'Comments', value: stats.total_comments },
+        {
+            label: 'Total Articles',
+            value: stats.total_posts,
+            subtitle: `${stats.draft_posts} drafts pending`,
+            icon: FileText,
+            gradient: 'from-pink-500 via-fuchsia-500 to-rose-500',
+        },
+        {
+            label: 'Published',
+            value: stats.published_posts,
+            subtitle: 'Live on journal',
+            icon: Globe,
+            gradient: 'from-violet-500 via-purple-600 to-indigo-600',
+        },
+        {
+            label: 'Total Views',
+            value: stats.total_views,
+            subtitle: 'All-time readers',
+            icon: Eye,
+            gradient: 'from-rose-500 via-red-500 to-orange-500',
+        },
+        {
+            label: 'Comments',
+            value: stats.total_comments,
+            subtitle: 'Reader discussions',
+            icon: MessageSquare,
+            gradient: 'from-emerald-500 via-teal-500 to-cyan-600',
+        },
     ];
 
     return (
@@ -33,7 +57,7 @@ export default function Dashboard({
                 <Button asChild size="sm">
                     <Link href="/studio/posts/create">
                         <PenLine className="h-4 w-4" />
-                        Write Article
+                        <span className="hidden sm:inline">Write Article</span>
                     </Link>
                 </Button>
             }
@@ -41,18 +65,31 @@ export default function Dashboard({
             <Head title="Studio Overview" />
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {cards.map((item) => (
-                    <Card key={item.label}>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                                {item.label}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-3xl font-semibold tracking-tight">{item.value}</div>
-                        </CardContent>
-                    </Card>
-                ))}
+                {cards.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                        <div
+                            key={item.label}
+                            className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${item.gradient} p-5 text-white shadow-sm transition-transform duration-200 hover:-translate-y-0.5`}
+                        >
+                            {/* Decorative translucent shapes */}
+                            <div className="pointer-events-none absolute -right-5 -bottom-6 h-24 w-24 rounded-full bg-white/15" />
+                            <div className="pointer-events-none absolute right-8 -top-6 h-16 w-16 rotate-12 rounded-2xl bg-white/10" />
+
+                            <div className="relative flex items-start justify-between gap-2">
+                                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/90">
+                                    {item.label}
+                                </span>
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 backdrop-blur-xs shrink-0">
+                                    <Icon className="h-4 w-4 text-white" />
+                                </span>
+                            </div>
+
+                            <div className="relative mt-3 text-3xl font-bold tracking-tight">{item.value}</div>
+                            <p className="relative mt-1 text-xs text-white/85">{item.subtitle}</p>
+                        </div>
+                    );
+                })}
             </div>
 
             <Card>
@@ -73,7 +110,10 @@ export default function Dashboard({
                     ) : (
                         <div className="divide-y divide-border">
                             {recentPosts.map((post) => (
-                                <div key={post.id} className="py-3 flex items-center justify-between gap-4">
+                                <div
+                                    key={post.id}
+                                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                >
                                     <div className="min-w-0 space-y-1">
                                         <Link
                                             href={`/studio/posts/${post.id}/edit`}
@@ -81,7 +121,7 @@ export default function Dashboard({
                                         >
                                             {post.title}
                                         </Link>
-                                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                             <Badge
                                                 variant={post.status === 'published' ? 'success' : 'secondary'}
                                                 className="capitalize text-[10px] px-1.5 py-0"

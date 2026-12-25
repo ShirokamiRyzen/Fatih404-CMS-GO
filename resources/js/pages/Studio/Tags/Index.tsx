@@ -19,8 +19,8 @@ export default function TagsIndex({ tags }: { tags: Tag[] }) {
         <StudioLayout title="Topics & Hashtags">
             <Head title="Topics" />
 
-            <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
-                <Card className="h-fit">
+            <div className="grid gap-6 lg:grid-cols-[340px_1fr] min-w-0">
+                <Card className="h-fit min-w-0">
                     <CardHeader>
                         <CardTitle className="text-base">Add Topic</CardTitle>
                     </CardHeader>

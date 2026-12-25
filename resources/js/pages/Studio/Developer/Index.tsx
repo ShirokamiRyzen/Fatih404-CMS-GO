@@ -20,7 +20,7 @@ function CopyBlock({ code, label }: { code: string; label?: string }) {
     }
 
     return (
-        <div className="relative rounded-lg border border-border bg-muted/60 overflow-hidden">
+        <div className="relative max-w-full rounded-lg border border-border bg-muted/60 overflow-hidden">
             {label && (
                 <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
                     <span>{label}</span>
@@ -142,9 +142,9 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
                 </div>
             )}
 
-            <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-                <div className="space-y-6">
-                    <Card>
+            <div className="grid gap-6 lg:grid-cols-[360px_1fr] min-w-0">
+                <div className="space-y-6 min-w-0">
+                    <Card className="min-w-0 overflow-hidden">
                         <CardHeader>
                             <CardTitle className="text-base flex items-center gap-2">
                                 <KeyRound className="h-4 w-4 text-muted-foreground" />
@@ -177,7 +177,7 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="min-w-0 overflow-hidden">
                         <CardHeader>
                             <CardTitle className="text-base">Active Tokens ({tokens.length})</CardTitle>
                         </CardHeader>
@@ -219,7 +219,7 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
                     </Card>
                 </div>
 
-                <Card>
+                <Card className="min-w-0 overflow-hidden">
                     <CardHeader>
                         <CardTitle className="text-base flex items-center gap-2">
                             <Bot className="h-4 w-4 text-muted-foreground" />
