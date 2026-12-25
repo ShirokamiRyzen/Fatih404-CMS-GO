@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"os"
 	"strings"
 
 	laravel "go.laravel.com"
@@ -35,6 +36,7 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = trustedProxies()
 			m.Web.Append(auth.Session[models.User]{Username: "login"})
 
 			m.Web.Append(inertia.Middleware{
@@ -92,6 +94,25 @@ func configure(cfg *config.Config, env *config.Env) {
 		Mount:  mount,
 		Public: true,
 	}
+}
+
+func trustedProxies() []string {
+	raw := strings.TrimSpace(os.Getenv("TRUSTED_PROXIES"))
+	if raw == "" {
+		return []string{"127.0.0.1", "::1"}
+	}
+
+	var proxies []string
+	for _, p := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			proxies = append(proxies, trimmed)
+		}
+	}
+	if len(proxies) == 0 {
+		return []string{"127.0.0.1", "::1"}
+	}
+
+	return proxies
 }
 
 func register(app *laravel.Registrar) error {
