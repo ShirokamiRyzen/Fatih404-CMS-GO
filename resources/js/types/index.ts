@@ -32,6 +32,7 @@ export interface Tag {
 export interface Comment {
     id: number;
     post_id: number;
+    parent_id: number | null;
     user_id: number | null;
     author_name: string;
     body: string;

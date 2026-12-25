@@ -110,6 +110,8 @@ func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
 		result, toolErr = callListComments(r, user, params.Arguments)
 	case "create_comment":
 		result, toolErr = callCreateComment(r, user, params.Arguments)
+	case "reply_comment":
+		result, toolErr = callReplyComment(r, user, params.Arguments)
 	case "update_comment":
 		result, toolErr = callUpdateComment(r, user, params.Arguments)
 	case "delete_comment":
@@ -507,8 +509,9 @@ func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (a
 
 func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
 	var args struct {
-		PostID int64  `json:"post_id"`
-		Body   string `json:"body"`
+		PostID   int64  `json:"post_id"`
+		ParentID *int64 `json:"parent_id"`
+		Body     string `json:"body"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, err
@@ -529,6 +532,18 @@ func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (
 		return nil, fmt.Errorf("post not accessible")
 	}
 
+	var parentID *int64
+	if args.ParentID != nil && *args.ParentID > 0 {
+		parent, err := model.Query[models.Comment]().
+			WhereEq("id", *args.ParentID).
+			WhereEq("post_id", post.ID).
+			First(r)
+		if err != nil {
+			return nil, fmt.Errorf("parent comment not found on this post")
+		}
+		parentID = &parent.ID
+	}
+
 	authorName := strings.TrimSpace(user.Name)
 	if authorName == "" {
 		authorName = user.Username
@@ -536,6 +551,7 @@ func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (
 	uid := user.ID
 	comment := models.Comment{
 		PostID:     post.ID,
+		ParentID:   parentID,
 		UserID:     &uid,
 		AuthorName: authorName,
 		Body:       body,
@@ -545,6 +561,49 @@ func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (
 	}
 	_ = model.Load(r, &comment, "user", "post")
 	return &comment, nil
+}
+
+func callReplyComment(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		CommentID int64  `json:"comment_id"`
+		Body      string `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.CommentID <= 0 {
+		return nil, fmt.Errorf("comment_id is required")
+	}
+	body := strings.TrimSpace(args.Body)
+	if body == "" {
+		return nil, fmt.Errorf("body is required")
+	}
+
+	parent, err := model.Query[models.Comment]().With("post").Find(r, args.CommentID)
+	if err != nil {
+		return nil, err
+	}
+	if parent.Post == nil || (parent.Post.Status != models.StatusPublished && !user.IsAdmin() && parent.Post.UserID != user.ID) {
+		return nil, fmt.Errorf("post not accessible")
+	}
+
+	authorName := strings.TrimSpace(user.Name)
+	if authorName == "" {
+		authorName = user.Username
+	}
+	uid := user.ID
+	reply := models.Comment{
+		PostID:     parent.PostID,
+		ParentID:   &parent.ID,
+		UserID:     &uid,
+		AuthorName: authorName,
+		Body:       body,
+	}
+	if err := model.Create(r, &reply); err != nil {
+		return nil, err
+	}
+	_ = model.Load(r, &reply, "user", "post")
+	return &reply, nil
 }
 
 func callUpdateComment(r *web.Request, _ *models.User, raw json.RawMessage) (any, error) {
@@ -750,13 +809,26 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "create_comment",
-			"description": "Create a comment on an accessible post as the authenticated user.",
+			"description": "Create a comment (or reply when parent_id is provided) on an accessible post as the authenticated user.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"post_id", "body"},
 				"properties": map[string]any{
-					"post_id": map[string]any{"type": "integer"},
-					"body":    map[string]any{"type": "string"},
+					"post_id":   map[string]any{"type": "integer"},
+					"parent_id": map[string]any{"type": "integer", "description": "Optional parent comment ID to reply to"},
+					"body":      map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "reply_comment",
+			"description": "Reply to an existing comment as the authenticated user.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"comment_id", "body"},
+				"properties": map[string]any{
+					"comment_id": map[string]any{"type": "integer"},
+					"body":       map[string]any{"type": "string"},
 				},
 			},
 		},

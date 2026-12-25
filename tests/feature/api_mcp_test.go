@@ -123,7 +123,7 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"jsonrpc": "2.0",
 		"id":      2,
 		"method":  "tools/list",
-	}).AssertOK().AssertJSONCount("result.tools", 12)
+	}).AssertOK().AssertJSONCount("result.tools", 13)
 
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
@@ -196,6 +196,24 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"id":      6,
 		"method":  "tools/call",
 		"params": map[string]any{
+			"name": "reply_comment",
+			"arguments": map[string]any{
+				"comment_id": createdComment.ID,
+				"body":       "Reply from MCP",
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"parent_id": createdComment.ID,
+		"body":      "Reply from MCP",
+	})
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      7,
+		"method":  "tools/call",
+		"params": map[string]any{
 			"name": "delete_comment",
 			"arguments": map[string]any{
 				"id": createdComment.ID,
@@ -209,7 +227,7 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
-		"id":      7,
+		"id":      8,
 		"method":  "resources/list",
 	}).AssertOK().AssertJSONCount("result.resources", 3)
 }

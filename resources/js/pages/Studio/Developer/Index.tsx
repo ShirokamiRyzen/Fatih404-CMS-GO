@@ -67,7 +67,8 @@ const MCP_TOOLS = [
     { name: 'create_category', args: 'name, description?', desc: 'Create a category (Admin only).' },
     { name: 'list_tags', args: '—', desc: 'List all topic hashtags.' },
     { name: 'list_comments', args: 'post_id?, limit?', desc: 'List comments on accessible posts.' },
-    { name: 'create_comment', args: 'post_id, body', desc: 'Create a comment on an accessible post.' },
+    { name: 'create_comment', args: 'post_id, body, parent_id?', desc: 'Create a comment or reply on an accessible post.' },
+    { name: 'reply_comment', args: 'comment_id, body', desc: 'Reply to an existing comment.' },
     { name: 'update_comment', args: 'id, body', desc: 'Update a comment (author or admin).' },
     { name: 'delete_comment', args: 'id', desc: 'Delete a comment (author, post author, or admin).' },
 ];

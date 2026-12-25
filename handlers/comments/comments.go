@@ -14,6 +14,7 @@ import (
 )
 
 type StoreComment struct {
+	ParentID   *int64 `json:"parent_id"`
 	AuthorName string `json:"author_name"`
 	Body       string `json:"body"`
 }
@@ -49,6 +50,17 @@ func Store(r *web.Request) *web.Response {
 		Body:   strings.TrimSpace(form.Body),
 	}
 
+	if form.ParentID != nil && *form.ParentID > 0 {
+		parent, err := model.Query[models.Comment]().
+			WhereEq("id", *form.ParentID).
+			WhereEq("post_id", post.ID).
+			First(r)
+		if err != nil {
+			return web.Abort(422)
+		}
+		comment.ParentID = &parent.ID
+	}
+
 	if user := models.CurrentUser(r); user != nil {
 		comment.UserID = &user.ID
 		comment.AuthorName = user.Name
@@ -60,7 +72,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "status", "Comment posted.")
+	if comment.ParentID != nil {
+		inertia.Flash(r, "status", "Reply posted.")
+	} else {
+		inertia.Flash(r, "status", "Comment posted.")
+	}
 
 	return web.RedirectRoute("blog.show", "slug", post.Slug)
 }

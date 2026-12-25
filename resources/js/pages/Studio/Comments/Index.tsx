@@ -42,6 +42,11 @@ export default function CommentsIndex({ comments }: { comments: Paginator<Commen
                                                 Anonymous
                                             </Badge>
                                         )}
+                                        {comment.parent_id !== null && (
+                                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                                Reply
+                                            </Badge>
+                                        )}
                                         {comment.post && (
                                             <>
                                                 <span className="text-muted-foreground">on</span>

@@ -1,7 +1,7 @@
 import { Form, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Clock, Eye, MessageSquare, Trash2 } from 'lucide-react';
+import { ArrowLeft, Clock, Eye, MessageSquare, Reply, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import CommentContent from '@/components/CommentContent';
 import UserAvatar from '@/components/UserAvatar';
 import { sanitizeArticleHtml } from '@/lib/sanitize';
@@ -14,12 +14,33 @@ import { Textarea } from '@/components/ui/textarea';
 import PublicLayout from '@/layouts/PublicLayout';
 import type { Comment, Post, SharedProps } from '@/types';
 
+type CommentNode = Comment & { replies: CommentNode[] };
+
+function buildCommentTree(comments: Comment[]): CommentNode[] {
+    const map = new Map<number, CommentNode>();
+    for (const c of comments) {
+        map.set(c.id, { ...c, replies: [] });
+    }
+    const roots: CommentNode[] = [];
+    for (const c of comments) {
+        const node = map.get(c.id)!;
+        if (c.parent_id !== null && map.has(c.parent_id)) {
+            map.get(c.parent_id)!.replies.push(node);
+        } else {
+            roots.push(node);
+        }
+    }
+    return roots;
+}
+
 export default function BlogShow({ post }: { post: Post }) {
     const page = usePage<SharedProps>();
     const currentUser = page.props.auth?.user;
     const flashStatus = typeof page.flash?.status === 'string' ? page.flash.status : page.props.status;
+    const [replyingToId, setReplyingToId] = useState<number | null>(null);
 
     const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
+    const commentTree = useMemo(() => buildCommentTree(post.comments ?? []), [post.comments]);
 
     function canDeleteComment(comment: Comment): boolean {
         if (!currentUser) return false;
@@ -30,6 +51,147 @@ export default function BlogShow({ post }: { post: Post }) {
 
     function deleteComment(commentId: number) {
         router.delete(`/studio/comments/${commentId}`, { preserveScroll: true });
+    }
+
+    function renderCommentNode(comment: CommentNode, depth: number, idx: number) {
+        const isReplying = replyingToId === comment.id;
+
+        return (
+            <div key={comment.id} className="space-y-3">
+                <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
+                    className="rounded-xl border border-border bg-card p-5 space-y-2.5"
+                >
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                            <UserAvatar src={comment.user?.avatar} name={comment.author_name} size="sm" />
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium text-foreground">{comment.author_name}</span>
+                                {comment.user ? (
+                                    <Badge variant="secondary" className="capitalize text-[10px] px-1.5 py-0">
+                                        {comment.user.role}
+                                    </Badge>
+                                ) : (
+                                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                        Anonymous
+                                    </Badge>
+                                )}
+                                <span className="text-xs text-muted-foreground">
+                                    {new Date(comment.created_at).toLocaleDateString('en-US', {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric',
+                                    })}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                onClick={() => setReplyingToId(isReplying ? null : comment.id)}
+                            >
+                                <Reply className="h-3.5 w-3.5" />
+                                Reply
+                            </Button>
+
+                            {canDeleteComment(comment) && (
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                    onClick={() => deleteComment(comment.id)}
+                                    title="Delete comment"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+
+                    <CommentContent body={comment.body} />
+
+                    {isReplying && (
+                        <div className="pt-3 mt-3 border-t border-border">
+                            <Form
+                                action={`/posts/${post.slug}/comments`}
+                                method="post"
+                                resetOnSuccess={['body', 'author_name']}
+                                onSuccess={() => setReplyingToId(null)}
+                                options={{ preserveScroll: true }}
+                                className="space-y-3"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <input type="hidden" name="parent_id" value={comment.id} />
+
+                                        {!currentUser && (
+                                            <div className="space-y-1">
+                                                <Label htmlFor={`reply-author-${comment.id}`} className="text-xs">
+                                                    Your Name (Anonymous)
+                                                </Label>
+                                                <Input
+                                                    id={`reply-author-${comment.id}`}
+                                                    name="author_name"
+                                                    placeholder="Enter your name"
+                                                    required
+                                                />
+                                                {errors.author_name && (
+                                                    <p className="text-xs text-destructive">{errors.author_name}</p>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <div className="space-y-1">
+                                            <Label htmlFor={`reply-body-${comment.id}`} className="text-xs">
+                                                Reply to {comment.author_name}
+                                            </Label>
+                                            <Textarea
+                                                id={`reply-body-${comment.id}`}
+                                                name="body"
+                                                rows={2}
+                                                placeholder="Write a reply…"
+                                                required
+                                            />
+                                            {errors.body && <p className="text-xs text-destructive">{errors.body}</p>}
+                                        </div>
+
+                                        <div className="flex justify-end gap-2">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => setReplyingToId(null)}
+                                            >
+                                                Cancel
+                                            </Button>
+                                            <Button type="submit" size="sm" disabled={processing}>
+                                                {processing ? 'Posting…' : 'Post Reply'}
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+                            </Form>
+                        </div>
+                    )}
+                </motion.div>
+
+                {comment.replies.length > 0 && (
+                    <div
+                        className={
+                            depth < 3 ? 'ml-4 sm:ml-8 pl-4 border-l-2 border-border space-y-3' : 'space-y-3'
+                        }
+                    >
+                        {comment.replies.map((reply, rIdx) => renderCommentNode(reply, depth + 1, rIdx))}
+                    </div>
+                )}
+            </div>
+        );
     }
 
     return (
@@ -199,64 +361,11 @@ export default function BlogShow({ post }: { post: Post }) {
                     </div>
 
                     <div className="space-y-4">
-                        {(!post.comments || post.comments.length === 0) && (
+                        {commentTree.length === 0 && (
                             <p className="text-sm text-muted-foreground">No comments yet. Start the conversation.</p>
                         )}
 
-                        {post.comments?.map((comment, idx) => (
-                            <motion.div
-                                key={comment.id}
-                                initial={{ opacity: 0, y: 8 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                                className="rounded-xl border border-border bg-card p-5 space-y-2.5"
-                            >
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2.5">
-                                        <UserAvatar
-                                            src={comment.user?.avatar}
-                                            name={comment.author_name}
-                                            size="sm"
-                                        />
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="text-sm font-medium text-foreground">
-                                                {comment.author_name}
-                                            </span>
-                                            {comment.user ? (
-                                                <Badge variant="secondary" className="capitalize text-[10px] px-1.5 py-0">
-                                                    {comment.user.role}
-                                                </Badge>
-                                            ) : (
-                                                <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                                    Anonymous
-                                                </Badge>
-                                            )}
-                                            <span className="text-xs text-muted-foreground">
-                                                {new Date(comment.created_at).toLocaleDateString('en-US', {
-                                                    month: 'short',
-                                                    day: 'numeric',
-                                                    year: 'numeric',
-                                                })}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {canDeleteComment(comment) && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                            onClick={() => deleteComment(comment.id)}
-                                            title="Delete comment"
-                                        >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    )}
-                                </div>
-
-                                <CommentContent body={comment.body} />
-                            </motion.div>
-                        ))}
+                        {commentTree.map((comment, idx) => renderCommentNode(comment, 0, idx))}
                     </div>
                 </section>
             </article>

@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -182,6 +183,23 @@ func TestCommentsSupportAnonymousAndAuthenticatedUsersWithLinkColor(t *testing.T
 		"post_id":     post.ID,
 		"user_id":     writer.ID,
 		"author_name": writer.Name,
+	})
+
+	parentComment, err := model.Query[models.Comment]().Where("post_id", "=", post.ID).First(client.Context())
+	if err != nil {
+		t.Fatalf("failed to load parent comment: %v", err)
+	}
+
+	// Threaded reply links to parent_id.
+	client.ActingAs(&writer).Post("/posts/comment-target/comments", url.Values{
+		"parent_id": {fmt.Sprintf("%d", parentComment.ID)},
+		"body":      {"Replying to guest reader!"},
+	}).AssertRedirect("/posts/comment-target")
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"post_id":   post.ID,
+		"parent_id": parentComment.ID,
+		"body":      "Replying to guest reader!",
 	})
 }
 

@@ -17,4 +17,5 @@ var All = []db.Migration{
 	{Name: "2026_12_25_000008_add_views_and_reading_time_to_posts_table", Run: addViewsAndReadingTimeToPostsTable},
 	{Name: "2026_12_25_000009_add_avatar_and_bio_to_users_table", Run: addAvatarAndBioToUsersTable},
 	{Name: "2026_12_25_000010_add_seo_fields_to_posts_table", Run: addSEOFieldsToPostsTable},
+	{Name: "2026_12_25_000011_add_parent_id_to_comments_table", Run: addParentIDToCommentsTable},
 }
