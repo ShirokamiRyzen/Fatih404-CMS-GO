@@ -65,6 +65,7 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.VPS_APP_DIR }}"
+            git pull origin main
             chmod +x app.new
             mv app.new app
             ./app migrate --force
