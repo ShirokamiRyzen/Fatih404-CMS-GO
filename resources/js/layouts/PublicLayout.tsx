@@ -12,7 +12,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-screen flex flex-col bg-background text-foreground transition-colors duration-200">
-            <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-md transition-colors duration-200">
+            <header className="sticky top-0 z-30 border-b border-border bg-white/95 dark:bg-[#12161f]/95 shadow-xs backdrop-blur-md transition-colors duration-200">
                 <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
                     <Link href="/" className="flex items-center gap-2.5 group">
                         <img
@@ -51,7 +51,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 <PageTransition>{children}</PageTransition>
             </main>
 
-            <footer className="border-t border-border/70 py-8 mt-16">
+            <footer className="border-t border-border bg-slate-200/75 dark:bg-[#12161f] py-8 mt-16 transition-colors duration-200">
                 <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 lg:px-10 text-xs text-muted-foreground">
                     <span>{name || 'Editorial'} — Minimalist Publishing</span>
                     <span>Built with Laravel for Go &amp; shadcn/ui</span>

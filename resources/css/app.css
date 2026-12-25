@@ -40,48 +40,48 @@
 }
 
 :root {
-    --background: #fafaf9;
-    --foreground: #18181b;
+    --background: #eef1f5;
+    --foreground: #18202c;
     --card: #ffffff;
-    --card-foreground: #18181b;
+    --card-foreground: #18202c;
     --popover: #ffffff;
-    --popover-foreground: #18181b;
-    --primary: #18181b;
-    --primary-foreground: #fafafa;
-    --secondary: #f4f4f5;
-    --secondary-foreground: #18181b;
-    --muted: #f4f4f5;
-    --muted-foreground: #71717a;
-    --accent: #f4f4f5;
-    --accent-foreground: #18181b;
+    --popover-foreground: #18202c;
+    --primary: #1e293b;
+    --primary-foreground: #f8fafc;
+    --secondary: #e4e8ef;
+    --secondary-foreground: #18202c;
+    --muted: #e4e8ef;
+    --muted-foreground: #5a6577;
+    --accent: #e7ebf1;
+    --accent-foreground: #18202c;
     --destructive: #dc2626;
     --destructive-foreground: #fafafa;
-    --border: #e4e4e7;
-    --input: #e4e4e7;
-    --ring: #18181b;
+    --border: #d8dee6;
+    --input: #d2d9e2;
+    --ring: #1e293b;
     --radius: 0.5rem;
 }
 
 .dark {
-    --background: #0c0c0e;
-    --foreground: #f4f4f5;
-    --card: #141417;
-    --card-foreground: #f4f4f5;
-    --popover: #141417;
-    --popover-foreground: #f4f4f5;
-    --primary: #fafafa;
-    --primary-foreground: #18181b;
-    --secondary: #1e1e22;
-    --secondary-foreground: #f4f4f5;
-    --muted: #1c1c20;
-    --muted-foreground: #a1a1aa;
-    --accent: #1e1e22;
-    --accent-foreground: #f4f4f5;
+    --background: #0d1016;
+    --foreground: #eef2f6;
+    --card: #161b24;
+    --card-foreground: #eef2f6;
+    --popover: #161b24;
+    --popover-foreground: #eef2f6;
+    --primary: #f1f5f9;
+    --primary-foreground: #0f172a;
+    --secondary: #1f2633;
+    --secondary-foreground: #eef2f6;
+    --muted: #1f2633;
+    --muted-foreground: #94a3b8;
+    --accent: #1f2633;
+    --accent-foreground: #eef2f6;
     --destructive: #ef4444;
     --destructive-foreground: #fafafa;
-    --border: #27272a;
-    --input: #27272a;
-    --ring: #e4e4e7;
+    --border: #262f3f;
+    --input: #2b3547;
+    --ring: #cbd5e1;
 }
 
 @layer base {

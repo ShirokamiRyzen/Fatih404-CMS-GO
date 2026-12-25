@@ -46,4 +46,17 @@ func TestSEORobotsSitemapAndOpenGraphMeta(t *testing.T) {
 		AssertMeta("description", metaDesc).
 		AssertSeeHTML("custom-og.png").
 		AssertSeeHTML(`"@type":"Article"`)
+
+	cover := "/storage/uploads/images/post-cover.jpg"
+	coverPost := client.Create(factories.Post.For(author), func(p *models.Post) {
+		p.Title = "Post With Cover Image"
+		p.Slug = "post-with-cover-25-12-2026"
+		p.CoverImage = &cover
+	})
+
+	client.Get("/posts/"+coverPost.Slug).
+		AssertOK().
+		AssertMeta("og:image", "http://localhost:8000/storage/uploads/images/post-cover.jpg").
+		AssertMeta("twitter:image", "http://localhost:8000/storage/uploads/images/post-cover.jpg").
+		AssertDontSeeHTML("og-default.png")
 }

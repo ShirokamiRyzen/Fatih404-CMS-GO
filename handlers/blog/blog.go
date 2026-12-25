@@ -19,7 +19,10 @@ import (
 	"app/models"
 )
 
-var stripHTMLRegex = regexp.MustCompile(`<[^>]*>`)
+var (
+	stripHTMLRegex = regexp.MustCompile(`<[^>]*>`)
+	firstImgRegex  = regexp.MustCompile(`(?i)<img[^>]+src=["']([^"']+)["']`)
+)
 
 type PostFilters struct {
 	Q        string `json:"q"`
@@ -172,10 +175,15 @@ func mergePostHead(r *web.Request, post *models.Post) {
 		imageURL = strings.TrimSpace(*post.OGImage)
 	} else if post.CoverImage != nil && strings.TrimSpace(*post.CoverImage) != "" {
 		imageURL = strings.TrimSpace(*post.CoverImage)
+	} else if match := firstImgRegex.FindStringSubmatch(post.Content); len(match) > 1 && strings.TrimSpace(match[1]) != "" {
+		imageURL = strings.TrimSpace(match[1])
 	}
+	absImageURL := resolveAbsURL(baseURL, imageURL)
 
 	meta := map[string]string{
 		"article:modified_time": post.UpdatedAt.UTC().Format(time.RFC3339),
+		"og:image":              absImageURL,
+		"twitter:image":         absImageURL,
 	}
 	if post.PublishedAt != nil {
 		meta["article:published_time"] = post.PublishedAt.UTC().Format(time.RFC3339)
@@ -206,14 +214,14 @@ func mergePostHead(r *web.Request, post *models.Post) {
 		Canonical:   head.CanonicalURL("/posts/" + post.Slug),
 		TwitterCard: "summary_large_image",
 		Images: []head.Image{
-			{URL: imageURL, Alt: title},
+			{URL: absImageURL, Alt: title},
 		},
 		Meta: meta,
 		Schemas: []head.Schema{
 			jsonld.Article{
 				Headline:      title,
 				Description:   description,
-				Image:         resolveAbsURL(baseURL, imageURL),
+				Image:         absImageURL,
 				URL:           postURL,
 				Author:        author,
 				DatePublished: publishedAt,

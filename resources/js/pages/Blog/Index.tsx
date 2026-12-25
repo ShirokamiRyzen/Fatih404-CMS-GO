@@ -93,7 +93,7 @@ export default function BlogIndex({
                     </p>
                 </div>
 
-                <div className="mt-8 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5 transition-colors">
+                <div className="mt-8 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs transition-colors">
                     <div className="flex flex-col md:flex-row gap-3">
                         <form onSubmit={handleSearch} className="relative flex-1 flex gap-2">
                             <div className="relative flex-1">
@@ -259,7 +259,7 @@ export default function BlogIndex({
                                     delay: Math.min(idx * 0.04, 0.24),
                                     ease: [0.22, 1, 0.36, 1],
                                 }}
-                                className="group flex flex-col justify-between rounded-xl border border-border bg-card overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-sm"
+                                className="group flex flex-col justify-between rounded-xl border border-border bg-card shadow-xs overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-md"
                             >
                                 <div>
                                     {post.cover_image && (

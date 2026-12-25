@@ -34,16 +34,17 @@ export default function BlogShow({ post }: { post: Post }) {
 
     return (
         <PublicLayout>
-            <article className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-10 pt-10 pb-12">
+            <article className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-10 pt-8 pb-12">
                 <Link
                     href="/"
-                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
+                    className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
                 >
                     <ArrowLeft className="h-4 w-4" />
                     All articles
                 </Link>
 
-                <header className="space-y-4">
+                <div className="rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-xs">
+                    <header className="space-y-4">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         {post.status === 'draft' && <Badge variant="destructive">Draft Preview</Badge>}
                         {post.category && (
@@ -104,7 +105,8 @@ export default function BlogShow({ post }: { post: Post }) {
 
                 <Separator className="my-8" />
 
-                <div className="prose-editorial" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+                    <div className="prose-editorial" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+                </div>
 
                 {post.user && (
                     <div className="mt-12 rounded-xl border border-border bg-card p-5 sm:p-6 flex flex-col sm:flex-row items-start gap-4">
