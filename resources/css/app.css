@@ -91,6 +91,8 @@
 
     html {
         color-scheme: light;
+        scroll-behavior: smooth;
+        scroll-padding-top: 5.5rem;
     }
 
     html.dark {
@@ -105,6 +107,14 @@
 /* Editorial rich-text prose */
 .prose-editorial {
     @apply text-foreground/90 leading-relaxed text-[16.5px];
+}
+
+.prose-editorial [id],
+.prose-editorial h1,
+.prose-editorial h2,
+.prose-editorial h3,
+.prose-editorial h4 {
+    scroll-margin-top: 5.5rem;
 }
 
 .prose-editorial > * + * {
