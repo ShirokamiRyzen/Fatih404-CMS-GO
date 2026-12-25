@@ -1,6 +1,17 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import DOMPurify from 'dompurify';
-import { ArrowLeft, Clock, Columns2, ExternalLink, Eye, ImagePlus, PenLine, Plus, Trash2, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    Code2,
+    Columns2,
+    ExternalLink,
+    Eye,
+    Globe,
+    ImagePlus,
+    PenLine,
+    Plus,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import RichTextEditor from '@/components/editor/RichTextEditor';
 import { Badge } from '@/components/ui/badge';
@@ -11,10 +22,35 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import StudioLayout from '@/layouts/StudioLayout';
+import { sanitizeArticleHtml } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
 import type { Category, Post, Tag } from '@/types';
 
 type ViewMode = 'write' | 'split' | 'preview';
+type EditorFormat = 'visual' | 'html';
+
+const HTML_SNIPPETS = [
+    {
+        label: '2-Col Grid',
+        html: `\n<div class="grid-2">\n  <div>\n    <h3>Column 1</h3>\n    <p>First column content…</p>\n  </div>\n  <div>\n    <h3>Column 2</h3>\n    <p>Second column content…</p>\n  </div>\n</div>\n`,
+    },
+    {
+        label: 'Callout',
+        html: `\n<div class="callout-tip">\n  <strong>Tip:</strong> Highlight key takeaways or notes here.\n</div>\n`,
+    },
+    {
+        label: 'Figure',
+        html: `\n<figure>\n  <img src="/storage/uploads/images/your-image.jpg" alt="Description" />\n  <figcaption>Image caption goes here</figcaption>\n</figure>\n`,
+    },
+    {
+        label: 'Table',
+        html: `\n<table>\n  <thead>\n    <tr><th>Feature</th><th>Details</th></tr>\n  </thead>\n  <tbody>\n    <tr><td>Item 1</td><td>Description 1</td></tr>\n    <tr><td>Item 2</td><td>Description 2</td></tr>\n  </tbody>\n</table>\n`,
+    },
+    {
+        label: 'Details',
+        html: `\n<details>\n  <summary>Click to expand details</summary>\n  <p>Hidden details content goes here.</p>\n</details>\n`,
+    },
+];
 
 function formatDateInput(iso: string | null): string {
     if (!iso) return '';
@@ -34,28 +70,28 @@ export default function PostEditor({
 }) {
     const isEditing = Boolean(post);
     const coverInputRef = useRef<HTMLInputElement>(null);
+    const htmlImageInputRef = useRef<HTMLInputElement>(null);
     const [tagInput, setTagInput] = useState('');
     const [uploadingCover, setUploadingCover] = useState(false);
+    const [uploadingHtmlImg, setUploadingHtmlImg] = useState(false);
     const [viewMode, setViewMode] = useState<ViewMode>('write');
+    const [editorFormat, setEditorFormat] = useState<EditorFormat>('visual');
 
     const { data, setData, post: submitPost, put, processing, errors } = useForm({
         title: post?.title || '',
         excerpt: post?.excerpt || '',
         content: post?.content || '<p></p>',
         cover_image: post?.cover_image || '',
+        meta_title: post?.meta_title || '',
+        meta_description: post?.meta_description || '',
+        og_image: post?.og_image || '',
         category_id: post?.category_id ? String(post.category_id) : '',
         tags: post?.tags?.map((t) => t.name) || ([] as string[]),
         status: (post?.status || 'draft') as 'draft' | 'published',
         published_at: formatDateInput(post?.published_at || null),
     });
 
-    const sanitizedPreview = useMemo(() => {
-        if (typeof window === 'undefined') return data.content;
-        return DOMPurify.sanitize(data.content, {
-            ADD_TAGS: ['iframe', 'video'],
-            ADD_ATTR: ['allow', 'allowfullscreen', 'controls', 'playsinline', 'frameborder', 'target', 'rel'],
-        });
-    }, [data.content]);
+    const sanitizedPreview = useMemo(() => sanitizeArticleHtml(data.content), [data.content]);
 
     const selectedCategory = categories.find((c) => String(c.id) === data.category_id);
 
@@ -100,6 +136,28 @@ export default function PostEditor({
         }
     }
 
+    async function handleHtmlImageUpload(file: File) {
+        setUploadingHtmlImg(true);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch('/studio/media', {
+                method: 'POST',
+                headers: { 'Sec-Fetch-Site': 'same-origin', Accept: 'application/json' },
+                body: formData,
+            });
+            if (res.ok) {
+                const json = (await res.json()) as { url: string };
+                setData(
+                    'content',
+                    `${data.content}\n<figure>\n  <img src="${json.url}" alt="${file.name}" />\n  <figcaption></figcaption>\n</figure>\n`,
+                );
+            }
+        } finally {
+            setUploadingHtmlImg(false);
+        }
+    }
+
     function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         const payload = {
@@ -107,6 +165,9 @@ export default function PostEditor({
             category_id: data.category_id ? Number(data.category_id) : null,
             excerpt: data.excerpt.trim() || null,
             cover_image: data.cover_image.trim() || null,
+            meta_title: data.meta_title.trim() || null,
+            meta_description: data.meta_description.trim() || null,
+            og_image: data.og_image.trim() || null,
             published_at: data.published_at.trim() || null,
         };
 
@@ -143,7 +204,7 @@ export default function PostEditor({
                         : 'Today'}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" />
+                    <ClockIcon />
                     {estimatedReadingMinutes} min read
                 </span>
             </div>
@@ -190,6 +251,59 @@ export default function PostEditor({
         </div>
     );
 
+    const editorArea =
+        editorFormat === 'visual' ? (
+            <RichTextEditor content={data.content} onChange={(html) => setData('content', html)} />
+        ) : (
+            <div className="rounded-xl border border-border bg-card overflow-hidden">
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/40 px-3 py-2">
+                    <span className="text-[11px] font-medium text-muted-foreground mr-1">Insert layout:</span>
+                    {HTML_SNIPPETS.map((s) => (
+                        <Button
+                            key={s.label}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setData('content', data.content + s.html)}
+                        >
+                            + {s.label}
+                        </Button>
+                    ))}
+                    <input
+                        ref={htmlImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleHtmlImageUpload(file);
+                            e.target.value = '';
+                        }}
+                    />
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        disabled={uploadingHtmlImg}
+                        onClick={() => htmlImageInputRef.current?.click()}
+                    >
+                        <ImagePlus className="h-3.5 w-3.5" />
+                        {uploadingHtmlImg ? 'Uploading…' : 'Upload Img'}
+                    </Button>
+                </div>
+                <Textarea
+                    value={data.content}
+                    onChange={(e) => setData('content', e.target.value)}
+                    rows={20}
+                    spellCheck={false}
+                    className="border-0 rounded-none font-mono text-xs leading-relaxed min-h-[440px] focus-visible:ring-0"
+                    placeholder="<p>Write rich HTML here…</p>"
+                />
+            </div>
+        );
+
     return (
         <StudioLayout
             title={isEditing ? 'Edit Article' : 'New Article'}
@@ -227,14 +341,14 @@ export default function PostEditor({
                     <Button asChild variant="outline" size="sm">
                         <Link href="/studio/posts">
                             <ArrowLeft className="h-4 w-4" />
-                            Back
+                            <span className="hidden sm:inline">Back</span>
                         </Link>
                     </Button>
                     {post && (
                         <Button asChild variant="outline" size="sm">
                             <Link href={`/posts/${post.slug}`}>
                                 <ExternalLink className="h-4 w-4" />
-                                Open
+                                <span className="hidden sm:inline">Open</span>
                             </Link>
                         </Button>
                     )}
@@ -243,7 +357,7 @@ export default function PostEditor({
         >
             <Head title={isEditing ? `Edit: ${post?.title}` : 'New Article'} />
 
-            <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_320px]">
+            <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1fr_320px] min-w-0">
                 <div className="space-y-5 min-w-0">
                     {viewMode !== 'preview' && (
                         <>
@@ -271,13 +385,44 @@ export default function PostEditor({
                                 />
                                 {errors.excerpt && <p className="text-xs text-destructive">{errors.excerpt}</p>}
                             </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                                <Label>Content</Label>
+                                <div className="inline-flex items-center rounded-md border border-border bg-muted p-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditorFormat('visual')}
+                                        className={cn(
+                                            'inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                                            editorFormat === 'visual'
+                                                ? 'bg-card text-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <PenLine className="h-3 w-3" />
+                                        Visual
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditorFormat('html')}
+                                        className={cn(
+                                            'inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                                            editorFormat === 'html'
+                                                ? 'bg-card text-foreground shadow-xs'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        <Code2 className="h-3 w-3" />
+                                        HTML
+                                    </button>
+                                </div>
+                            </div>
                         </>
                     )}
 
                     {viewMode === 'write' && (
                         <div className="space-y-1.5">
-                            <Label>Content</Label>
-                            <RichTextEditor content={data.content} onChange={(html) => setData('content', html)} />
+                            {editorArea}
                             {errors.content && <p className="text-xs text-destructive">{errors.content}</p>}
                         </div>
                     )}
@@ -285,8 +430,7 @@ export default function PostEditor({
                     {viewMode === 'split' && (
                         <div className="grid gap-5 xl:grid-cols-2 items-start">
                             <div className="space-y-1.5 min-w-0">
-                                <Label>Editor</Label>
-                                <RichTextEditor content={data.content} onChange={(html) => setData('content', html)} />
+                                {editorArea}
                                 {errors.content && <p className="text-xs text-destructive">{errors.content}</p>}
                             </div>
                             <div className="space-y-1.5 min-w-0">
@@ -299,7 +443,7 @@ export default function PostEditor({
                     {viewMode === 'preview' && <div className="space-y-1.5">{previewCard}</div>}
                 </div>
 
-                <div className="space-y-5">
+                <div className="space-y-5 min-w-0">
                     <Card>
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm">Publishing</CardTitle>
@@ -484,8 +628,79 @@ export default function PostEditor({
                             </Button>
                         </CardContent>
                     </Card>
+
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-sm flex items-center gap-1.5">
+                                <Globe className="h-4 w-4 text-muted-foreground" />
+                                SEO &amp; OpenGraph
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="meta_title">Meta Title (optional)</Label>
+                                <Input
+                                    id="meta_title"
+                                    value={data.meta_title}
+                                    onChange={(e) => setData('meta_title', e.target.value)}
+                                    maxLength={160}
+                                    placeholder={data.title || 'Defaults to article title'}
+                                />
+                                {errors.meta_title && <p className="text-xs text-destructive">{errors.meta_title}</p>}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="meta_description">Meta Description (optional)</Label>
+                                <Textarea
+                                    id="meta_description"
+                                    rows={2}
+                                    value={data.meta_description}
+                                    onChange={(e) => setData('meta_description', e.target.value)}
+                                    maxLength={320}
+                                    placeholder={data.excerpt || 'Defaults to excerpt or content summary'}
+                                />
+                                {errors.meta_description && (
+                                    <p className="text-xs text-destructive">{errors.meta_description}</p>
+                                )}
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="og_image">OpenGraph Image URL (optional)</Label>
+                                <Input
+                                    id="og_image"
+                                    value={data.og_image}
+                                    onChange={(e) => setData('og_image', e.target.value)}
+                                    placeholder="Defaults to cover image or /og-default.png"
+                                />
+                                {errors.og_image && <p className="text-xs text-destructive">{errors.og_image}</p>}
+                            </div>
+
+                            <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-1">
+                                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 truncate">
+                                    /posts/{post?.slug || 'article-slug-dd-mm-yyyy'}
+                                </p>
+                                <p className="text-xs font-semibold text-foreground line-clamp-1">
+                                    {data.meta_title.trim() || data.title.trim() || 'Article Title'}
+                                </p>
+                                <p className="text-[11px] text-muted-foreground line-clamp-2">
+                                    {data.meta_description.trim() ||
+                                        data.excerpt.trim() ||
+                                        'Auto-generated summary from article content.'}
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
                 </div>
             </form>
         </StudioLayout>
+    );
+}
+
+function ClockIcon() {
+    return (
+        <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+        </svg>
     );
 }

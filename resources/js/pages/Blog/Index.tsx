@@ -83,7 +83,7 @@ export default function BlogIndex({
         <PublicLayout>
             <Head title="Journal" />
 
-            <section className="mx-auto max-w-5xl px-4 sm:px-6 pt-12 pb-8">
+            <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10 pt-12 pb-8">
                 <div className="max-w-2xl space-y-3">
                     <h1 className="font-serif text-4xl sm:text-5xl tracking-tight text-foreground">
                         Notes, essays, and stories.
@@ -239,7 +239,7 @@ export default function BlogIndex({
                 </div>
             </section>
 
-            <section className="mx-auto max-w-5xl px-4 sm:px-6 pb-12">
+            <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10 pb-12">
                 {posts.data.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-border bg-card/50 py-16 text-center">
                         <p className="font-serif text-2xl text-foreground">No articles found</p>

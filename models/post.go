@@ -25,8 +25,11 @@ type Post struct {
 	Slug        string     `json:"slug"`
 	Excerpt     *string    `json:"excerpt"`
 	Content     string     `json:"content"`
-	CoverImage  *string    `json:"cover_image"`
-	Status      PostStatus `json:"status" db:",default"`
+	CoverImage      *string    `json:"cover_image"`
+	MetaTitle       *string    `json:"meta_title"`
+	MetaDescription *string    `json:"meta_description"`
+	OGImage         *string    `json:"og_image"`
+	Status          PostStatus `json:"status" db:",default"`
 	Views       int64      `json:"views" db:",default"`
 	ReadingTime int        `json:"reading_time" db:",default"`
 	PublishedAt *time.Time `json:"published_at"`

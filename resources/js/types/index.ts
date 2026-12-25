@@ -51,6 +51,9 @@ export interface Post {
     excerpt: string | null;
     content: string;
     cover_image: string | null;
+    meta_title: string | null;
+    meta_description: string | null;
+    og_image: string | null;
     status: 'draft' | 'published';
     views: number;
     reading_time: number;

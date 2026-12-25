@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"net/http"
 	"os"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
+	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -46,6 +48,31 @@ func Options() laravel.Options {
 			})
 		},
 		Views: resources.Views,
+
+		Head: head.Config{
+			Defaults: head.Head{
+				Description: "Notes, essays, and stories — minimalist publishing built with Laravel for Go.",
+				Canonical:   head.CurrentURL(),
+				Type:        "website",
+				TwitterCard: "summary_large_image",
+				Images: []head.Image{
+					{URL: "/og-default.png", Width: 1200, Height: 630, Alt: "Fatih404 Journal"},
+				},
+				ThemeColors: []head.ThemeColor{
+					{Color: "#fafaf9"},
+					{Color: "#0c0c0e", Media: head.Dark},
+				},
+			},
+			Errors: func(status int) head.Head {
+				if status == http.StatusNotFound {
+					return head.Head{
+						Robots:      "noindex, follow",
+						Description: "The page you are looking for could not be found.",
+					}
+				}
+				return head.Head{Robots: "noindex, follow"}
+			},
+		},
 
 		Users: []laravel.UserProvider{laravel.Users[models.User](models.Users{})},
 

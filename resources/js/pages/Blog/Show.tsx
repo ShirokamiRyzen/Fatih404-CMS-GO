@@ -1,10 +1,10 @@
-import { Form, Head, Link, router, usePage } from '@inertiajs/react';
-import DOMPurify from 'dompurify';
+import { Form, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Clock, Eye, MessageSquare, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useMemo } from 'react';
 import CommentContent from '@/components/CommentContent';
 import UserAvatar from '@/components/UserAvatar';
+import { sanitizeArticleHtml } from '@/lib/sanitize';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,13 +19,7 @@ export default function BlogShow({ post }: { post: Post }) {
     const currentUser = page.props.auth?.user;
     const flashStatus = typeof page.flash?.status === 'string' ? page.flash.status : page.props.status;
 
-    const safeHtml = useMemo(() => {
-        if (typeof window === 'undefined') return post.content;
-        return DOMPurify.sanitize(post.content, {
-            ADD_TAGS: ['iframe', 'video'],
-            ADD_ATTR: ['allow', 'allowfullscreen', 'controls', 'playsinline', 'frameborder', 'target', 'rel'],
-        });
-    }, [post.content]);
+    const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
 
     function canDeleteComment(comment: Comment): boolean {
         if (!currentUser) return false;
@@ -40,9 +34,7 @@ export default function BlogShow({ post }: { post: Post }) {
 
     return (
         <PublicLayout>
-            <Head title={post.title} />
-
-            <article className="mx-auto max-w-3xl px-4 sm:px-6 pt-10 pb-12">
+            <article className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-10 pt-10 pb-12">
                 <Link
                     href="/"
                     className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"

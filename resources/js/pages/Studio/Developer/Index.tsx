@@ -54,13 +54,13 @@ const MCP_TOOLS = [
     { name: 'get_post', args: 'id? | slug?', desc: 'Fetch a single post with tags and comments.' },
     {
         name: 'create_post',
-        args: 'title, content, excerpt?, category_slug?, tags?, status?',
-        desc: 'Write and optionally publish a new article.',
+        args: 'title, content, excerpt?, cover_image?, meta_title?, meta_description?, og_image?, category_slug?, tags?, status?',
+        desc: 'Write and publish rich HTML (.grid-2, .grid-3, .callout, <figure>, <table>, <details>) with SEO metadata.',
     },
     {
         name: 'update_post',
-        args: 'id, title?, content?, excerpt?, category_slug?, tags?, status?',
-        desc: 'Update an existing article.',
+        args: 'id, title?, content?, excerpt?, meta_title?, meta_description?, og_image?, category_slug?, tags?, status?',
+        desc: 'Update an existing article, layout HTML, or SEO/OpenGraph fields.',
     },
     { name: 'delete_post', args: 'id', desc: 'Delete an article.' },
     { name: 'list_categories', args: '—', desc: 'List available categories.' },
@@ -96,7 +96,9 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
   -d '{
     "title": "Writing with AI Agents",
     "excerpt": "Published directly through the CMS REST API.",
-    "content": "<p>Hello from an AI agent!</p>",
+    "meta_title": "Writing with AI Agents | Engineering",
+    "meta_description": "How to publish rich HTML articles via MCP & REST API.",
+    "content": "<div class=\"callout-tip\"><strong>Tip:</strong> Rich HTML layouts are supported!</div><p>Hello from an AI agent!</p>",
     "tags": ["ai", "golang"],
     "status": "published"
   }'`;

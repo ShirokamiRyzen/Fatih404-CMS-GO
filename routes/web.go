@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/head"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -16,22 +17,26 @@ import (
 	"app/handlers/media"
 	"app/handlers/posts"
 	"app/handlers/profile"
+	"app/handlers/seo"
 	"app/handlers/sessions"
 	"app/handlers/tags"
 	"app/handlers/users"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
+	route.Get("/robots.txt", seo.Robots)
+	route.Get("/sitemap.xml", seo.Sitemap)
+
 	route.Get("/", blog.Index).Name("home")
 	route.Get("/posts/{slug}", blog.Show).Name("blog.show")
 	route.Post("/posts/{slug}/comments", comments.Store).Name("blog.comments.store")
 
-	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
-		route.Get("/login", sessions.Create).Name("login")
+	route.Middleware(auth.RedirectIfAuthenticated{}).WithHead(head.Head{Robots: "noindex, nofollow"}).Group(func(route *routing.Router) {
+		route.Get("/login", sessions.Create).Name("login").WithHead(head.Head{Title: "Sign in"})
 		route.Post("/login", sessions.Store).Name("login.store")
 	})
 
-	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+	route.Middleware(auth.Authenticate{}).WithHead(head.Head{Robots: "noindex, nofollow"}).Group(func(route *routing.Router) {
 		route.Post("/logout", sessions.Destroy).Name("logout")
 
 		route.Get("/studio", dashboard.Show).Name("dashboard")

@@ -23,15 +23,18 @@ type PostFilters struct {
 }
 
 type CreatePostInput struct {
-	Title        string   `json:"title"`
-	Content      string   `json:"content"`
-	Excerpt      *string  `json:"excerpt"`
-	CoverImage   *string  `json:"cover_image"`
-	CategoryID   *int64   `json:"category_id"`
-	CategorySlug *string  `json:"category_slug"`
-	Tags         []string `json:"tags"`
-	Status       string   `json:"status"`
-	PublishedAt  *string  `json:"published_at"`
+	Title           string   `json:"title"`
+	Content         string   `json:"content"`
+	Excerpt         *string  `json:"excerpt"`
+	CoverImage      *string  `json:"cover_image"`
+	MetaTitle       *string  `json:"meta_title"`
+	MetaDescription *string  `json:"meta_description"`
+	OGImage         *string  `json:"og_image"`
+	CategoryID      *int64   `json:"category_id"`
+	CategorySlug    *string  `json:"category_slug"`
+	Tags            []string `json:"tags"`
+	Status          string   `json:"status"`
+	PublishedAt     *string  `json:"published_at"`
 }
 
 func (f *CreatePostInput) Rules() validation.Rules {
@@ -40,6 +43,9 @@ func (f *CreatePostInput) Rules() validation.Rules {
 		rule.Field(&f.Content, rule.Required),
 		rule.Field(&f.Excerpt, rule.Max(500)),
 		rule.Field(&f.CoverImage, rule.Max(500)),
+		rule.Field(&f.MetaTitle, rule.Max(160)),
+		rule.Field(&f.MetaDescription, rule.Max(320)),
+		rule.Field(&f.OGImage, rule.Max(500)),
 		rule.Field(&f.CategoryID, model.Exists[models.Category]()),
 		rule.Field(&f.Tags, rule.Max(20)),
 		rule.Field(&f.Status, rule.In("draft", "published")),
@@ -47,15 +53,18 @@ func (f *CreatePostInput) Rules() validation.Rules {
 }
 
 type UpdatePostInput struct {
-	Title        validation.Sometimes[string]   `json:"title"`
-	Content      validation.Sometimes[string]   `json:"content"`
-	Excerpt      validation.Sometimes[*string]  `json:"excerpt"`
-	CoverImage   validation.Sometimes[*string]  `json:"cover_image"`
-	CategoryID   validation.Sometimes[*int64]   `json:"category_id"`
-	CategorySlug validation.Sometimes[*string]  `json:"category_slug"`
-	Tags         validation.Sometimes[[]string] `json:"tags"`
-	Status       validation.Sometimes[string]   `json:"status"`
-	PublishedAt  validation.Sometimes[*string]  `json:"published_at"`
+	Title           validation.Sometimes[string]   `json:"title"`
+	Content         validation.Sometimes[string]   `json:"content"`
+	Excerpt         validation.Sometimes[*string]  `json:"excerpt"`
+	CoverImage      validation.Sometimes[*string]  `json:"cover_image"`
+	MetaTitle       validation.Sometimes[*string]  `json:"meta_title"`
+	MetaDescription validation.Sometimes[*string]  `json:"meta_description"`
+	OGImage         validation.Sometimes[*string]  `json:"og_image"`
+	CategoryID      validation.Sometimes[*int64]   `json:"category_id"`
+	CategorySlug    validation.Sometimes[*string]  `json:"category_slug"`
+	Tags            validation.Sometimes[[]string] `json:"tags"`
+	Status          validation.Sometimes[string]   `json:"status"`
+	PublishedAt     validation.Sometimes[*string]  `json:"published_at"`
 }
 
 func (f *UpdatePostInput) Rules() validation.Rules {
@@ -64,6 +73,9 @@ func (f *UpdatePostInput) Rules() validation.Rules {
 		rule.Field(&f.Content, rule.Required),
 		rule.Field(&f.Excerpt, rule.Max(500)),
 		rule.Field(&f.CoverImage, rule.Max(500)),
+		rule.Field(&f.MetaTitle, rule.Max(160)),
+		rule.Field(&f.MetaDescription, rule.Max(320)),
+		rule.Field(&f.OGImage, rule.Max(500)),
 		rule.Field(&f.CategoryID, model.Exists[models.Category]()),
 		rule.Field(&f.Tags, rule.Max(20)),
 		rule.Field(&f.Status, rule.In("draft", "published")),
@@ -174,16 +186,19 @@ func CreatePost(r *web.Request) *web.Response {
 	}
 
 	post := models.Post{
-		UserID:      models.CurrentUser(r).ID,
-		CategoryID:  categoryID,
-		Title:       strings.TrimSpace(form.Title),
-		Slug:        slug,
-		Excerpt:     trimPtr(form.Excerpt),
-		Content:     form.Content,
-		CoverImage:  trimPtr(form.CoverImage),
-		Status:      status,
-		ReadingTime: actions.EstimateReadingTime(form.Content),
-		PublishedAt: publishedAt,
+		UserID:          models.CurrentUser(r).ID,
+		CategoryID:      categoryID,
+		Title:           strings.TrimSpace(form.Title),
+		Slug:            slug,
+		Excerpt:         trimPtr(form.Excerpt),
+		Content:         form.Content,
+		CoverImage:      trimPtr(form.CoverImage),
+		MetaTitle:       trimPtr(form.MetaTitle),
+		MetaDescription: trimPtr(form.MetaDescription),
+		OGImage:         trimPtr(form.OGImage),
+		Status:          status,
+		ReadingTime:     actions.EstimateReadingTime(form.Content),
+		PublishedAt:     publishedAt,
 	}
 
 	if err := model.Create(r, &post); err != nil {
@@ -238,6 +253,15 @@ func UpdatePost(r *web.Request) *web.Response {
 	}
 	if form.CoverImage.Present {
 		post.CoverImage = trimPtr(form.CoverImage.Value)
+	}
+	if form.MetaTitle.Present {
+		post.MetaTitle = trimPtr(form.MetaTitle.Value)
+	}
+	if form.MetaDescription.Present {
+		post.MetaDescription = trimPtr(form.MetaDescription.Value)
+	}
+	if form.OGImage.Present {
+		post.OGImage = trimPtr(form.OGImage.Value)
 	}
 	if form.CategoryID.Present {
 		post.CategoryID = form.CategoryID.Value

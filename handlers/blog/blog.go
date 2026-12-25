@@ -1,15 +1,25 @@
 package blog
 
 import (
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"go.laravel.com/config"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/head"
+	"go.laravel.com/head/jsonld"
+	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 	"go.laravel.com/web"
-	"go.laravel.com/inertia"
 
 	"app/models"
 )
+
+var stripHTMLRegex = regexp.MustCompile(`<[^>]*>`)
 
 type PostFilters struct {
 	Q        string `json:"q"`
@@ -84,6 +94,27 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	cfg := config.From(r)
+	baseURL := strings.TrimRight(cfg.App.URL, "/")
+	pageTitle := "Journal"
+	if filters.Category != "" {
+		pageTitle = fmt.Sprintf("Category: %s", filters.Category)
+	} else if filters.Tag != "" {
+		pageTitle = fmt.Sprintf("#%s", filters.Tag)
+	}
+
+	head.Merge(r, head.Paginated(posts))
+	head.Merge(r, head.Head{
+		Title:    pageTitle,
+		SiteName: cfg.App.Name,
+		Schemas: []head.Schema{
+			jsonld.WebSite{
+				Name: cfg.App.Name,
+				URL:  baseURL,
+			},
+		},
+	})
+
 	return inertia.Render("Blog/Index", inertia.Props{
 		"posts":      posts.WithQueryString(),
 		"categories": categories,
@@ -117,9 +148,113 @@ func Show(r *web.Request) *web.Response {
 		post.Views++
 	}
 
+	mergePostHead(r, &post)
+
 	return inertia.Render("Blog/Show", inertia.Props{
 		"post": post,
 	})
+}
+
+func mergePostHead(r *web.Request, post *models.Post) {
+	cfg := config.From(r)
+	baseURL := strings.TrimRight(cfg.App.URL, "/")
+	postURL := fmt.Sprintf("%s/posts/%s", baseURL, post.Slug)
+
+	title := post.Title
+	if post.MetaTitle != nil && strings.TrimSpace(*post.MetaTitle) != "" {
+		title = strings.TrimSpace(*post.MetaTitle)
+	}
+
+	description := summarizePost(post)
+
+	imageURL := "/og-default.png"
+	if post.OGImage != nil && strings.TrimSpace(*post.OGImage) != "" {
+		imageURL = strings.TrimSpace(*post.OGImage)
+	} else if post.CoverImage != nil && strings.TrimSpace(*post.CoverImage) != "" {
+		imageURL = strings.TrimSpace(*post.CoverImage)
+	}
+
+	meta := map[string]string{
+		"article:modified_time": post.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	if post.PublishedAt != nil {
+		meta["article:published_time"] = post.PublishedAt.UTC().Format(time.RFC3339)
+	}
+	if post.Category != nil {
+		meta["article:section"] = post.Category.Name
+	}
+
+	var author *jsonld.Person
+	if post.User != nil {
+		meta["article:author"] = post.User.Name
+		author = &jsonld.Person{Name: post.User.Name}
+		if post.User.Avatar != nil && *post.User.Avatar != "" {
+			author.Image = resolveAbsURL(baseURL, *post.User.Avatar)
+		}
+	}
+
+	publishedAt := post.CreatedAt
+	if post.PublishedAt != nil {
+		publishedAt = *post.PublishedAt
+	}
+
+	h := head.Head{
+		Title:       title,
+		Description: description,
+		Type:        "article",
+		SiteName:    cfg.App.Name,
+		Canonical:   head.CanonicalURL("/posts/" + post.Slug),
+		TwitterCard: "summary_large_image",
+		Images: []head.Image{
+			{URL: imageURL, Alt: title},
+		},
+		Meta: meta,
+		Schemas: []head.Schema{
+			jsonld.Article{
+				Headline:      title,
+				Description:   description,
+				Image:         resolveAbsURL(baseURL, imageURL),
+				URL:           postURL,
+				Author:        author,
+				DatePublished: publishedAt,
+				DateModified:  post.UpdatedAt,
+			},
+			jsonld.Breadcrumbs{
+				{Name: "Home", URL: baseURL},
+				{Name: post.Title, URL: postURL},
+			},
+		},
+	}
+
+	if post.Status != models.StatusPublished {
+		h.Robots = "noindex, nofollow"
+	}
+
+	head.Merge(r, h)
+}
+
+func summarizePost(post *models.Post) string {
+	if post.MetaDescription != nil && strings.TrimSpace(*post.MetaDescription) != "" {
+		return strings.TrimSpace(*post.MetaDescription)
+	}
+	if post.Excerpt != nil && strings.TrimSpace(*post.Excerpt) != "" {
+		return strings.TrimSpace(*post.Excerpt)
+	}
+	plain := strings.Join(strings.Fields(stripHTMLRegex.ReplaceAllString(post.Content, " ")), " ")
+	if len(plain) > 160 {
+		return strings.TrimSpace(plain[:157]) + "..."
+	}
+	return plain
+}
+
+func resolveAbsURL(baseURL, raw string) string {
+	if strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://") {
+		return raw
+	}
+	if strings.HasPrefix(raw, "/") {
+		return baseURL + raw
+	}
+	return baseURL + "/" + raw
 }
 
 var _ *pagination.Paginator[models.Post]

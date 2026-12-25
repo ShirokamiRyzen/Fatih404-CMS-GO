@@ -194,14 +194,17 @@ func callGetPost(r *web.Request, raw json.RawMessage) (any, error) {
 
 func callCreatePost(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
 	var args struct {
-		Title        string   `json:"title"`
-		Content      string   `json:"content"`
-		Excerpt      string   `json:"excerpt"`
-		CoverImage   string   `json:"cover_image"`
-		CategorySlug string   `json:"category_slug"`
-		CategoryID   *int64   `json:"category_id"`
-		Tags         []string `json:"tags"`
-		Status       string   `json:"status"`
+		Title           string   `json:"title"`
+		Content         string   `json:"content"`
+		Excerpt         string   `json:"excerpt"`
+		CoverImage      string   `json:"cover_image"`
+		MetaTitle       string   `json:"meta_title"`
+		MetaDescription string   `json:"meta_description"`
+		OGImage         string   `json:"og_image"`
+		CategorySlug    string   `json:"category_slug"`
+		CategoryID      *int64   `json:"category_id"`
+		Tags            []string `json:"tags"`
+		Status          string   `json:"status"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, err
@@ -237,25 +240,37 @@ func callCreatePost(r *web.Request, user *models.User, raw json.RawMessage) (any
 		return nil, err
 	}
 
-	var excerpt, cover *string
+	var excerpt, cover, metaTitle, metaDesc, ogImg *string
 	if s := strings.TrimSpace(args.Excerpt); s != "" {
 		excerpt = &s
 	}
 	if s := strings.TrimSpace(args.CoverImage); s != "" {
 		cover = &s
 	}
+	if s := strings.TrimSpace(args.MetaTitle); s != "" {
+		metaTitle = &s
+	}
+	if s := strings.TrimSpace(args.MetaDescription); s != "" {
+		metaDesc = &s
+	}
+	if s := strings.TrimSpace(args.OGImage); s != "" {
+		ogImg = &s
+	}
 
 	post := models.Post{
-		UserID:      user.ID,
-		CategoryID:  catID,
-		Title:       title,
-		Slug:        slug,
-		Excerpt:     excerpt,
-		Content:     args.Content,
-		CoverImage:  cover,
-		Status:      status,
-		ReadingTime: actions.EstimateReadingTime(args.Content),
-		PublishedAt: publishedAt,
+		UserID:          user.ID,
+		CategoryID:      catID,
+		Title:           title,
+		Slug:            slug,
+		Excerpt:         excerpt,
+		Content:         args.Content,
+		CoverImage:      cover,
+		MetaTitle:       metaTitle,
+		MetaDescription: metaDesc,
+		OGImage:         ogImg,
+		Status:          status,
+		ReadingTime:     actions.EstimateReadingTime(args.Content),
+		PublishedAt:     publishedAt,
 	}
 
 	if err := model.Create(r, &post); err != nil {
@@ -277,16 +292,19 @@ func callCreatePost(r *web.Request, user *models.User, raw json.RawMessage) (any
 
 func callUpdatePost(r *web.Request, raw json.RawMessage) (any, error) {
 	var args struct {
-		ID           int64    `json:"id"`
-		Title        *string  `json:"title"`
-		Content      *string  `json:"content"`
-		Excerpt      *string  `json:"excerpt"`
-		CoverImage   *string  `json:"cover_image"`
-		CategorySlug *string  `json:"category_slug"`
-		CategoryID   *int64   `json:"category_id"`
-		Tags         []string `json:"tags"`
-		HasTags      bool     `json:"-"`
-		Status       *string  `json:"status"`
+		ID              int64    `json:"id"`
+		Title           *string  `json:"title"`
+		Content         *string  `json:"content"`
+		Excerpt         *string  `json:"excerpt"`
+		CoverImage      *string  `json:"cover_image"`
+		MetaTitle       *string  `json:"meta_title"`
+		MetaDescription *string  `json:"meta_description"`
+		OGImage         *string  `json:"og_image"`
+		CategorySlug    *string  `json:"category_slug"`
+		CategoryID      *int64   `json:"category_id"`
+		Tags            []string `json:"tags"`
+		HasTags         bool     `json:"-"`
+		Status          *string  `json:"status"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return nil, err
@@ -337,6 +355,30 @@ func callUpdatePost(r *web.Request, raw json.RawMessage) (any, error) {
 			post.CoverImage = nil
 		} else {
 			post.CoverImage = &s
+		}
+	}
+	if args.MetaTitle != nil {
+		s := strings.TrimSpace(*args.MetaTitle)
+		if s == "" {
+			post.MetaTitle = nil
+		} else {
+			post.MetaTitle = &s
+		}
+	}
+	if args.MetaDescription != nil {
+		s := strings.TrimSpace(*args.MetaDescription)
+		if s == "" {
+			post.MetaDescription = nil
+		} else {
+			post.MetaDescription = &s
+		}
+	}
+	if args.OGImage != nil {
+		s := strings.TrimSpace(*args.OGImage)
+		if s == "" {
+			post.OGImage = nil
+		} else {
+			post.OGImage = &s
 		}
 	}
 	if args.CategoryID != nil {
@@ -516,38 +558,44 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "create_post",
-			"description": "Create a new blog post with rich HTML content, optional category, hashtags/topics, and draft/published status.",
+			"description": "Create a new blog post with rich HTML content (supports .grid-2, .grid-3, .callout, .callout-tip, .callout-warn, <figure>/<figcaption>, <table>, <details>/<summary>, <video>, <iframe>), optional category, hashtags/topics, SEO metadata, and draft/published status.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"title", "content"},
 				"properties": map[string]any{
-					"title":         map[string]any{"type": "string"},
-					"content":       map[string]any{"type": "string", "description": "HTML rich text content"},
-					"excerpt":       map[string]any{"type": "string"},
-					"cover_image":   map[string]any{"type": "string"},
-					"category_slug": map[string]any{"type": "string"},
-					"category_id":   map[string]any{"type": "integer"},
-					"tags":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"status":        map[string]any{"type": "string", "enum": []string{"draft", "published"}, "default": "draft"},
+					"title":            map[string]any{"type": "string"},
+					"content":          map[string]any{"type": "string", "description": "Rich HTML content (supports layout classes .grid-2, .grid-3, .callout, <figure>, <table>, <details>)"},
+					"excerpt":          map[string]any{"type": "string"},
+					"cover_image":      map[string]any{"type": "string"},
+					"meta_title":       map[string]any{"type": "string", "description": "Optional SEO title override (max 160 chars)"},
+					"meta_description": map[string]any{"type": "string", "description": "Optional SEO/OpenGraph description (max 320 chars)"},
+					"og_image":         map[string]any{"type": "string", "description": "Optional OpenGraph share image URL"},
+					"category_slug":    map[string]any{"type": "string"},
+					"category_id":      map[string]any{"type": "integer"},
+					"tags":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"status":           map[string]any{"type": "string", "enum": []string{"draft", "published"}, "default": "draft"},
 				},
 			},
 		},
 		{
 			"name":        "update_post",
-			"description": "Update an existing blog post by id.",
+			"description": "Update an existing blog post by id (including rich HTML content and SEO metadata).",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"id"},
 				"properties": map[string]any{
-					"id":            map[string]any{"type": "integer"},
-					"title":         map[string]any{"type": "string"},
-					"content":       map[string]any{"type": "string"},
-					"excerpt":       map[string]any{"type": "string"},
-					"cover_image":   map[string]any{"type": "string"},
-					"category_slug": map[string]any{"type": "string"},
-					"category_id":   map[string]any{"type": "integer"},
-					"tags":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-					"status":        map[string]any{"type": "string", "enum": []string{"draft", "published"}},
+					"id":               map[string]any{"type": "integer"},
+					"title":            map[string]any{"type": "string"},
+					"content":          map[string]any{"type": "string"},
+					"excerpt":          map[string]any{"type": "string"},
+					"cover_image":      map[string]any{"type": "string"},
+					"meta_title":       map[string]any{"type": "string"},
+					"meta_description": map[string]any{"type": "string"},
+					"og_image":         map[string]any{"type": "string"},
+					"category_slug":    map[string]any{"type": "string"},
+					"category_id":      map[string]any{"type": "integer"},
+					"tags":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"status":           map[string]any{"type": "string", "enum": []string{"draft", "published"}},
 				},
 			},
 		},

@@ -23,14 +23,17 @@ type PostFilters struct {
 }
 
 type PostInput struct {
-	Title       string   `json:"title"`
-	Excerpt     *string  `json:"excerpt"`
-	Content     string   `json:"content"`
-	CoverImage  *string  `json:"cover_image"`
-	CategoryID  *int64   `json:"category_id"`
-	Tags        []string `json:"tags"`
-	Status      string   `json:"status"`
-	PublishedAt *string  `json:"published_at"`
+	Title           string   `json:"title"`
+	Excerpt         *string  `json:"excerpt"`
+	Content         string   `json:"content"`
+	CoverImage      *string  `json:"cover_image"`
+	MetaTitle       *string  `json:"meta_title"`
+	MetaDescription *string  `json:"meta_description"`
+	OGImage         *string  `json:"og_image"`
+	CategoryID      *int64   `json:"category_id"`
+	Tags            []string `json:"tags"`
+	Status          string   `json:"status"`
+	PublishedAt     *string  `json:"published_at"`
 }
 
 func (f *PostInput) Rules() validation.Rules {
@@ -39,6 +42,9 @@ func (f *PostInput) Rules() validation.Rules {
 		rule.Field(&f.Excerpt, rule.Max(500)),
 		rule.Field(&f.Content, rule.Required),
 		rule.Field(&f.CoverImage, rule.Max(500)),
+		rule.Field(&f.MetaTitle, rule.Max(160)),
+		rule.Field(&f.MetaDescription, rule.Max(320)),
+		rule.Field(&f.OGImage, rule.Max(500)),
 		rule.Field(&f.CategoryID, model.Exists[models.Category]()),
 		rule.Field(&f.Tags, rule.Max(20)),
 		rule.Field(&f.Status, rule.Required, rule.In("draft", "published")),
@@ -115,16 +121,19 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	post := models.Post{
-		UserID:      models.CurrentUser(r).ID,
-		CategoryID:  form.CategoryID,
-		Title:       strings.TrimSpace(form.Title),
-		Slug:        slug,
-		Excerpt:     trimPtr(form.Excerpt),
-		Content:     form.Content,
-		CoverImage:  trimPtr(form.CoverImage),
-		Status:      status,
-		ReadingTime: actions.EstimateReadingTime(form.Content),
-		PublishedAt: publishedAt,
+		UserID:          models.CurrentUser(r).ID,
+		CategoryID:      form.CategoryID,
+		Title:           strings.TrimSpace(form.Title),
+		Slug:            slug,
+		Excerpt:         trimPtr(form.Excerpt),
+		Content:         form.Content,
+		CoverImage:      trimPtr(form.CoverImage),
+		MetaTitle:       trimPtr(form.MetaTitle),
+		MetaDescription: trimPtr(form.MetaDescription),
+		OGImage:         trimPtr(form.OGImage),
+		Status:          status,
+		ReadingTime:     actions.EstimateReadingTime(form.Content),
+		PublishedAt:     publishedAt,
 	}
 
 	if err := model.Create(r, &post); err != nil {
@@ -202,6 +211,9 @@ func Update(r *web.Request) *web.Response {
 	post.Excerpt = trimPtr(form.Excerpt)
 	post.Content = form.Content
 	post.CoverImage = trimPtr(form.CoverImage)
+	post.MetaTitle = trimPtr(form.MetaTitle)
+	post.MetaDescription = trimPtr(form.MetaDescription)
+	post.OGImage = trimPtr(form.OGImage)
 	post.Status = status
 	post.ReadingTime = actions.EstimateReadingTime(form.Content)
 	post.PublishedAt = publishedAt
