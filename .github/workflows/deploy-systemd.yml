@@ -69,4 +69,9 @@ jobs:
             chmod +x app.new
             mv app.new app
             ./app migrate --force
-            sudo systemctl restart "${{ vars.SYSTEMD_SERVICE || 'cms' }}"
+            SERVICE_NAME="${{ vars.SYSTEMD_SERVICE || secrets.SYSTEMD_SERVICE }}"
+            if [ -z "$SERVICE_NAME" ] && [ -f .env ]; then
+              SERVICE_NAME=$(grep -E '^SYSTEMD_SERVICE=' .env | tail -n1 | cut -d= -f2- | tr -d '"' | tr -d "'" | xargs || true)
+            fi
+            SERVICE_NAME="${SERVICE_NAME:-cms}"
+            sudo systemctl restart "$SERVICE_NAME"
