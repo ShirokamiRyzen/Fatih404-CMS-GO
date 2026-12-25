@@ -110,6 +110,9 @@ func Index(r *web.Request) *web.Response {
 	head.Merge(r, head.Head{
 		Title:    pageTitle,
 		SiteName: cfg.App.Name,
+		Meta: map[string]string{
+			"og:url": baseURL + "/",
+		},
 		Schemas: []head.Schema{
 			jsonld.WebSite{
 				Name: cfg.App.Name,
@@ -179,11 +182,17 @@ func mergePostHead(r *web.Request, post *models.Post) {
 		imageURL = strings.TrimSpace(match[1])
 	}
 	absImageURL := resolveAbsURL(baseURL, imageURL)
+	ogImageURL := fmt.Sprintf("%s/og/posts/%s/image.jpg?v=%d", baseURL, post.Slug, post.UpdatedAt.Unix())
 
 	meta := map[string]string{
 		"article:modified_time": post.UpdatedAt.UTC().Format(time.RFC3339),
-		"og:image":              absImageURL,
-		"twitter:image":         absImageURL,
+		"og:url":                postURL,
+		"og:image":              ogImageURL,
+		"og:image:secure_url":   ogImageURL,
+		"og:image:type":         "image/jpeg",
+		"og:image:width":        "1200",
+		"og:image:height":       "630",
+		"twitter:image":         ogImageURL,
 	}
 	if post.PublishedAt != nil {
 		meta["article:published_time"] = post.PublishedAt.UTC().Format(time.RFC3339)
@@ -214,7 +223,7 @@ func mergePostHead(r *web.Request, post *models.Post) {
 		Canonical:   head.CanonicalURL("/posts/" + post.Slug),
 		TwitterCard: "summary_large_image",
 		Images: []head.Image{
-			{URL: absImageURL, Alt: title},
+			{URL: ogImageURL, Width: 1200, Height: 630, Alt: title},
 		},
 		Meta: meta,
 		Schemas: []head.Schema{

@@ -26,6 +26,7 @@ import (
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/robots.txt", seo.Robots)
 	route.Get("/sitemap.xml", seo.Sitemap)
+	route.Get("/og/posts/{slug}/image.jpg", seo.OGImage).Name("seo.og.post")
 
 	route.Get("/", blog.Index).Name("home")
 	route.Get("/posts/{slug}", blog.Show).Name("blog.show")
