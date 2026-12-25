@@ -265,6 +265,23 @@ Lalu di [handlers/media/media.go](handlers/media/media.go) dan [handlers/profile
 
 ---
 
+## Konfigurasi Mail Server Sendiri (SMTP)
+
+Laravel for Go mendukung custom transport SMTP melalui [mails/smtp.go](mails/smtp.go) yang sudah didaftarkan di [bootstrap/app.go](bootstrap/app.go). Untuk mengirim email via mail server sendiri, atur di `.env`:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=mail.domainanda.com
+MAIL_PORT=587
+MAIL_USERNAME=noreply@domainanda.com
+MAIL_PASSWORD=password_smtp_anda
+MAIL_ENCRYPTION=tls
+MAIL_FROM_ADDRESS=noreply@domainanda.com
+```
+*(Gunakan `MAIL_ENCRYPTION=ssl` untuk port `465`, `tls` untuk STARTTLS port `587`, atau `none` untuk plain SMTP lokal.)*
+
+---
+
 ## CI/CD Auto-Deploy (GitHub Actions)
 
 Repository ini sudah menyertakan dua workflow GitHub Actions untuk auto-deploy setiap kali ada commit baru di branch `main`:

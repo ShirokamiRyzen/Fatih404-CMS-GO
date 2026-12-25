@@ -17,6 +17,7 @@ import (
 	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
+	"app/mails"
 	"app/models"
 	"app/resources"
 	"app/routes"
@@ -26,6 +27,7 @@ import (
 func Options() laravel.Options {
 	return laravel.Options{
 		Configure: configure,
+		Register:  register,
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,
@@ -90,4 +92,16 @@ func configure(cfg *config.Config, env *config.Env) {
 		Mount:  mount,
 		Public: true,
 	}
+}
+
+func register(app *laravel.Registrar) error {
+	app.Mailer("smtp", mails.SMTP{
+		Host:       app.Env().String("MAIL_HOST"),
+		Port:       app.Env().String("MAIL_PORT"),
+		Username:   app.Env().String("MAIL_USERNAME"),
+		Password:   app.Env().String("MAIL_PASSWORD"),
+		Encryption: app.Env().String("MAIL_ENCRYPTION"),
+	})
+
+	return nil
 }
