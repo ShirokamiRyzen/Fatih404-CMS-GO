@@ -108,6 +108,12 @@ func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
 		result, toolErr = model.Query[models.Tag]().OrderBy("name").WithCount("posts").Get(r)
 	case "list_comments":
 		result, toolErr = callListComments(r, user, params.Arguments)
+	case "create_comment":
+		result, toolErr = callCreateComment(r, user, params.Arguments)
+	case "update_comment":
+		result, toolErr = callUpdateComment(r, user, params.Arguments)
+	case "delete_comment":
+		result, toolErr = callDeleteComment(r, user, params.Arguments)
 	default:
 		return rpcErr(req.ID, -32602, fmt.Sprintf("Unknown tool: %s", params.Name))
 	}
@@ -499,6 +505,105 @@ func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (a
 	return q.Get(r)
 }
 
+func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		PostID int64  `json:"post_id"`
+		Body   string `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.PostID <= 0 {
+		return nil, fmt.Errorf("post_id is required")
+	}
+	body := strings.TrimSpace(args.Body)
+	if body == "" {
+		return nil, fmt.Errorf("body is required")
+	}
+
+	post, err := model.Query[models.Post]().Find(r, args.PostID)
+	if err != nil {
+		return nil, err
+	}
+	if post.Status != models.StatusPublished && !user.IsAdmin() && post.UserID != user.ID {
+		return nil, fmt.Errorf("post not accessible")
+	}
+
+	authorName := strings.TrimSpace(user.Name)
+	if authorName == "" {
+		authorName = user.Username
+	}
+	uid := user.ID
+	comment := models.Comment{
+		PostID:     post.ID,
+		UserID:     &uid,
+		AuthorName: authorName,
+		Body:       body,
+	}
+	if err := model.Create(r, &comment); err != nil {
+		return nil, err
+	}
+	_ = model.Load(r, &comment, "user", "post")
+	return &comment, nil
+}
+
+func callUpdateComment(r *web.Request, _ *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID   int64  `json:"id"`
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.ID <= 0 {
+		return nil, fmt.Errorf("id is required")
+	}
+	body := strings.TrimSpace(args.Body)
+	if body == "" {
+		return nil, fmt.Errorf("body is required")
+	}
+
+	comment, err := model.Query[models.Comment]().Find(r, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := auth.Authorize(r, models.UpdateComment(&comment)); err != nil {
+		return nil, err
+	}
+
+	comment.Body = body
+	if err := model.Save(r, &comment); err != nil {
+		return nil, err
+	}
+	_ = model.Load(r, &comment, "user", "post")
+	return &comment, nil
+}
+
+func callDeleteComment(r *web.Request, _ *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.ID <= 0 {
+		return nil, fmt.Errorf("id is required")
+	}
+
+	comment, err := model.Query[models.Comment]().With("post").Find(r, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := auth.Authorize(r, models.DeleteComment(&comment, comment.Post)); err != nil {
+		return nil, err
+	}
+	if err := model.Delete(r, &comment); err != nil {
+		return nil, err
+	}
+
+	return map[string]any{"deleted": true, "id": comment.ID}, nil
+}
+
 func handleResourceRead(r *web.Request, req rpcRequest) *web.Response {
 	var params struct {
 		URI string `json:"uri"`
@@ -640,6 +745,41 @@ func toolDefinitions() []map[string]any {
 				"properties": map[string]any{
 					"post_id": map[string]any{"type": "integer"},
 					"limit":   map[string]any{"type": "integer", "default": 25},
+				},
+			},
+		},
+		{
+			"name":        "create_comment",
+			"description": "Create a comment on an accessible post as the authenticated user.",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"post_id", "body"},
+				"properties": map[string]any{
+					"post_id": map[string]any{"type": "integer"},
+					"body":    map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "update_comment",
+			"description": "Update an existing comment body (author or admin).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id", "body"},
+				"properties": map[string]any{
+					"id":   map[string]any{"type": "integer"},
+					"body": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "delete_comment",
+			"description": "Delete a comment by ID (comment author, post author, or admin).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id": map[string]any{"type": "integer"},
 				},
 			},
 		},

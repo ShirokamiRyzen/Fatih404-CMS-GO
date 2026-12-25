@@ -24,6 +24,19 @@ type Comment struct {
 	User *User `json:"user,omitzero" model:"belongs_to"`
 }
 
+func UpdateComment(comment *Comment) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if user.IsAdmin() {
+			return auth.Allow(true)
+		}
+		if comment.UserID != nil && *comment.UserID == user.ID {
+			return auth.Allow(true)
+		}
+
+		return auth.Allow(false)
+	}
+}
+
 func DeleteComment(comment *Comment, post *Post) auth.Ability[User] {
 	return func(_ context.Context, user *User) error {
 		if user.IsAdmin() {

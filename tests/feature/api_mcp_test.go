@@ -123,7 +123,7 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"jsonrpc": "2.0",
 		"id":      2,
 		"method":  "tools/list",
-	}).AssertOK().AssertJSONCount("result.tools", 9)
+	}).AssertOK().AssertJSONCount("result.tools", 12)
 
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
@@ -145,9 +145,71 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"status": "published",
 	})
 
+	createdPost, err := model.Query[models.Post]().Where("title", "=", "Written by MCP Agent").First(client.Context())
+	if err != nil {
+		t.Fatalf("failed to load MCP created post: %v", err)
+	}
+
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
 		"id":      4,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "create_comment",
+			"arguments": map[string]any{
+				"post_id": createdPost.ID,
+				"body":    "Initial MCP comment",
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"post_id": createdPost.ID,
+		"body":    "Initial MCP comment",
+	})
+
+	createdComment, err := model.Query[models.Comment]().Where("post_id", "=", createdPost.ID).First(client.Context())
+	if err != nil {
+		t.Fatalf("failed to load MCP created comment: %v", err)
+	}
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      5,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "update_comment",
+			"arguments": map[string]any{
+				"id":   createdComment.ID,
+				"body": "Updated MCP comment",
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"id":   createdComment.ID,
+		"body": "Updated MCP comment",
+	})
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      6,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "delete_comment",
+			"arguments": map[string]any{
+				"id": createdComment.ID,
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseMissing("comments", db.Values{
+		"id": createdComment.ID,
+	})
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      7,
 		"method":  "resources/list",
 	}).AssertOK().AssertJSONCount("result.resources", 3)
 }
