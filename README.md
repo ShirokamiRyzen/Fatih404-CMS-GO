@@ -227,6 +227,54 @@ sudo certbot --nginx -d domainanda.com
 
 ---
 
+## Konfigurasi Penyimpanan & Direktori Upload
+
+Di Laravel for Go, Anda **tidak perlu** membuat symlink (`storage:link` seperti di Laravel PHP). Disk `public` (`storage/app/public`) otomatis dilayani oleh server Go pada URL `/storage/...`.
+
+Jika Anda ingin memindahkan lokasi penyimpanan gambar/video atau mengarahkannya ke object storage (S3 / R2 / MinIO), pilih salah satu cara berikut:
+
+### 1. Ubah Folder di Host VPS lewat Docker (Tanpa Ubah Kode)
+Edit bagian `volumes` di [docker-compose.yml](docker-compose.yml) dan arahkan ke direktori mana pun di host VPS (misal disk tambahan `/mnt/data/cms-uploads`):
+```yaml
+volumes:
+  - /mnt/data/cms-uploads:/app/storage/app/public
+```
+Pastikan folder tersebut memiliki izin tulis untuk user container, lalu jalankan `docker compose up -d`.
+
+### 2. Ubah Direktori Lokal lewat `bootstrap/app.go`
+Anda bisa menimpa root folder dan URL mount disk `public` menggunakan fungsi `Configure` di [bootstrap/app.go](bootstrap/app.go):
+```go
+func Options() laravel.Options {
+	return laravel.Options{
+		Configure: func(cfg *config.Config, env *config.Env) {
+			cfg.Filesystems.Disks["public"] = config.LocalDisk{
+				Root:   "/var/data/cms-media", // path absolut atau relatif
+				Mount:  "/storage",
+				Public: true,
+			}
+		},
+		// ...
+	}
+}
+```
+Untuk mengubah nama subfolder (`uploads/images`, `uploads/videos`, `uploads/avatars`), ubah langsung pada [handlers/media/media.go](handlers/media/media.go) dan [handlers/profile/profile.go](handlers/profile/profile.go).
+
+### 3. Upload ke Object Storage (Amazon S3 / Cloudflare R2 / MinIO)
+Isi kredensial S3-compatible di `.env`:
+```ini
+FILESYSTEM_DISK=s3
+AWS_ACCESS_KEY_ID=your-key
+AWS_SECRET_ACCESS_KEY=your-secret
+AWS_DEFAULT_REGION=auto
+AWS_BUCKET=your-bucket
+AWS_ENDPOINT=https://objects.example.com
+AWS_USE_PATH_STYLE_ENDPOINT=true
+AWS_URL=https://cdn.example.com
+```
+Lalu di [handlers/media/media.go](handlers/media/media.go) dan [handlers/profile/profile.go](handlers/profile/profile.go), ganti `storage.Use("public")` menjadi `storage.From(r)` (mengikuti `FILESYSTEM_DISK`) atau `storage.Use("s3")`.
+
+---
+
 ## CI/CD Auto-Deploy (GitHub Actions)
 
 Repository ini sudah menyertakan dua workflow GitHub Actions untuk auto-deploy setiap kali ada commit baru di branch `main`:
