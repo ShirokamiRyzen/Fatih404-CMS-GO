@@ -209,7 +209,7 @@ export default function BlogShow({ post }: { post: Post }) {
                             </div>
                         </form>
                     ) : (
-                        <CommentContent body={comment.body} />
+                        <CommentContent body={comment.body} onImageClick={setLightboxImage} />
                     )}
 
                     {isReplying && (

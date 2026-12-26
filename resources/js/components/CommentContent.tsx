@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import ImageLightbox, { type LightboxImage } from '@/components/ImageLightbox';
 
 const URL_REGEX = /(https?:\/\/[^\s<>"']+)/gi;
 
@@ -48,9 +49,25 @@ function getYoutubeEmbedUrl(url: string): string | null {
     }
 }
 
-export default function CommentContent({ body }: { body: string }) {
+export default function CommentContent({
+    body,
+    onImageClick,
+}: {
+    body: string;
+    onImageClick?: (image: LightboxImage) => void;
+}) {
+    const [localPreview, setLocalPreview] = useState<LightboxImage | null>(null);
     const embeds: Array<{ type: 'image' | 'video' | 'youtube'; url: string }> = [];
     const seenEmbeds = new Set<string>();
+
+    function handleOpenImage(url: string) {
+        const payload: LightboxImage = { src: url, alt: 'Embedded media' };
+        if (onImageClick) {
+            onImageClick(payload);
+        } else {
+            setLocalPreview(payload);
+        }
+    }
 
     const lines = body.split('\n');
 
@@ -101,13 +118,20 @@ export default function CommentContent({ body }: { body: string }) {
                     {embeds.map((embed) => {
                         if (embed.type === 'image') {
                             return (
-                                <img
+                                <button
                                     key={embed.url}
-                                    src={embed.url}
-                                    alt="Embedded media"
-                                    loading="lazy"
-                                    className="max-h-72 rounded-lg border border-border object-contain bg-muted/30"
-                                />
+                                    type="button"
+                                    onClick={() => handleOpenImage(embed.url)}
+                                    aria-label="View full embedded image"
+                                    className="group block w-fit max-w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-zoom-in"
+                                >
+                                    <img
+                                        src={embed.url}
+                                        alt="Embedded media"
+                                        loading="lazy"
+                                        className="max-h-72 rounded-lg border border-border object-contain bg-muted/30 transition-opacity group-hover:opacity-95"
+                                    />
+                                </button>
                             );
                         }
                         if (embed.type === 'video') {
@@ -134,6 +158,8 @@ export default function CommentContent({ body }: { body: string }) {
                     })}
                 </div>
             )}
+
+            {!onImageClick && <ImageLightbox image={localPreview} onClose={() => setLocalPreview(null)} />}
         </div>
     );
 }
