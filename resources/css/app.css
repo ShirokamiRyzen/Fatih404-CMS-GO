@@ -280,3 +280,25 @@
 .tiptap:focus {
     outline: none;
 }
+
+.prose-editorial .katex-display,
+.prose-editorial .math-block {
+    @apply my-5 max-w-full overflow-x-auto overflow-y-hidden py-1 text-center;
+    -webkit-overflow-scrolling: touch;
+}
+
+.prose-editorial .math-block .katex-display {
+    @apply my-0;
+}
+
+.prose-editorial .katex {
+    font-size: 1.04em;
+}
+
+.tiptap-math-inline {
+    @apply inline-flex items-center rounded px-1 py-0.5 align-baseline cursor-pointer transition-colors hover:bg-muted/80;
+}
+
+.tiptap-math-block {
+    @apply my-4 flex justify-center overflow-x-auto rounded-lg border border-dashed border-border/80 bg-muted/30 px-4 py-3 cursor-pointer transition-colors hover:bg-muted/60;
+}

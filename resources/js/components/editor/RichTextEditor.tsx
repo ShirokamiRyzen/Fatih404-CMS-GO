@@ -6,11 +6,13 @@ import Underline from '@tiptap/extension-underline';
 import Youtube from '@tiptap/extension-youtube';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import katex from 'katex';
 import {
     AlignCenter,
     AlignLeft,
     AlignRight,
     Bold,
+    Clapperboard,
     Code,
     Heading1,
     Heading2,
@@ -22,18 +24,20 @@ import {
     ListOrdered,
     Quote,
     Redo2,
+    Sigma,
     Strikethrough,
     Underline as UnderlineIcon,
     Undo2,
     Video,
-    Clapperboard,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { BlockMathExtension, InlineMathExtension, type MathEditPayload } from './MathExtension';
 import { VideoExtension } from './VideoExtension';
 
 interface RichTextEditorProps {
@@ -58,6 +62,29 @@ export default function RichTextEditor({
     const [youtubeOpen, setYoutubeOpen] = useState(false);
     const [youtubeUrl, setYoutubeUrl] = useState('');
 
+    const [mathOpen, setMathOpen] = useState(false);
+    const [mathLatex, setMathLatex] = useState('');
+    const [mathDisplayMode, setMathDisplayMode] = useState(false);
+    const [mathEditPos, setMathEditPos] = useState<number | null>(null);
+
+    const handleEditMathRef = useRef<(payload: MathEditPayload) => void>(() => {});
+    handleEditMathRef.current = (payload) => {
+        setMathLatex(payload.latex);
+        setMathDisplayMode(payload.displayMode);
+        setMathEditPos(payload.pos);
+        setMathOpen(true);
+    };
+
+    const mathPreviewHtml = useMemo(() => {
+        const trimmed = mathLatex.trim();
+        if (!trimmed) return '';
+        return katex.renderToString(trimmed, {
+            displayMode: mathDisplayMode,
+            throwOnError: false,
+            strict: 'ignore',
+        });
+    }, [mathLatex, mathDisplayMode]);
+
     const editor = useEditor({
         extensions: [
             StarterKit.configure({
@@ -78,6 +105,12 @@ export default function RichTextEditor({
             }),
             TextAlign.configure({
                 types: ['heading', 'paragraph'],
+            }),
+            InlineMathExtension.configure({
+                onEdit: (payload) => handleEditMathRef.current(payload),
+            }),
+            BlockMathExtension.configure({
+                onEdit: (payload) => handleEditMathRef.current(payload),
             }),
             Placeholder.configure({ placeholder }),
         ],
@@ -154,6 +187,46 @@ export default function RichTextEditor({
         setYoutubeOpen(false);
     }
 
+    function openNewMathDialog() {
+        setMathEditPos(null);
+        setMathLatex('');
+        setMathDisplayMode(false);
+        setMathOpen(true);
+    }
+
+    function applyMath(e: React.FormEvent) {
+        e.preventDefault();
+        if (!editor) return;
+        const latex = mathLatex.trim();
+        if (!latex) {
+            setMathOpen(false);
+            return;
+        }
+
+        if (mathEditPos !== null) {
+            editor
+                .chain()
+                .focus()
+                .command(({ tr, state }) => {
+                    const node = state.doc.nodeAt(mathEditPos);
+                    if (!node) return false;
+                    const targetType = mathDisplayMode ? state.schema.nodes.blockMath : state.schema.nodes.inlineMath;
+                    if (!targetType) return false;
+                    tr.replaceWith(mathEditPos, mathEditPos + node.nodeSize, targetType.create({ latex }));
+                    return true;
+                })
+                .run();
+        } else if (mathDisplayMode) {
+            editor.chain().focus().insertBlockMath(latex).run();
+        } else {
+            editor.chain().focus().insertInlineMath(latex).run();
+        }
+
+        setMathOpen(false);
+        setMathLatex('');
+        setMathEditPos(null);
+    }
+
     if (!editor) return null;
 
     const ToolbarButton = ({
@@ -173,7 +246,9 @@ export default function RichTextEditor({
             title={title}
             className={cn(
                 'inline-flex h-8 w-8 items-center justify-center rounded-md text-sm transition-colors cursor-pointer',
-                active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                active
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
             )}
         >
             {children}
@@ -312,6 +387,9 @@ export default function RichTextEditor({
                 <ToolbarButton onClick={() => setYoutubeOpen(true)} title="Embed YouTube video">
                     <Clapperboard className="h-4 w-4" />
                 </ToolbarButton>
+                <ToolbarButton onClick={openNewMathDialog} title="Insert LaTeX formula">
+                    <Sigma className="h-4 w-4" />
+                </ToolbarButton>
 
                 <span className="mx-1 h-5 w-px bg-border" />
 
@@ -403,6 +481,69 @@ export default function RichTextEditor({
                                 Cancel
                             </Button>
                             <Button type="submit">Embed</Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={mathOpen} onOpenChange={setMathOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>
+                            {mathEditPos !== null ? 'Edit LaTeX Formula' : 'Insert LaTeX Formula'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={applyMath} className="space-y-4">
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={!mathDisplayMode ? 'default' : 'outline'}
+                                onClick={() => setMathDisplayMode(false)}
+                            >
+                                Inline ($...$)
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={mathDisplayMode ? 'default' : 'outline'}
+                                onClick={() => setMathDisplayMode(true)}
+                            >
+                                Block ($$...$$)
+                            </Button>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="editor-math-latex">LaTeX Expression</Label>
+                            <Textarea
+                                id="editor-math-latex"
+                                rows={3}
+                                className="font-mono text-sm"
+                                placeholder="\frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"
+                                value={mathLatex}
+                                onChange={(e) => setMathLatex(e.target.value)}
+                                required
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label>Preview</Label>
+                            <div className="min-h-[60px] rounded-lg border border-border bg-muted/40 px-4 py-3 flex items-center justify-center overflow-x-auto">
+                                {mathPreviewHtml ? (
+                                    <div dangerouslySetInnerHTML={{ __html: mathPreviewHtml }} />
+                                ) : (
+                                    <span className="text-xs text-muted-foreground">
+                                        Type a LaTeX expression to preview…
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setMathOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit">{mathEditPos !== null ? 'Update Formula' : 'Insert Formula'}</Button>
                         </div>
                     </form>
                 </DialogContent>

@@ -51,6 +51,10 @@ const HTML_SNIPPETS = [
         label: 'Details',
         html: `\n<details>\n  <summary>Click to expand details</summary>\n  <p>Hidden details content goes here.</p>\n</details>\n`,
     },
+    {
+        label: 'Math (LaTeX)',
+        html: `\n<div data-type="block-math" data-latex="E = mc^2"></div>\n`,
+    },
 ];
 
 function formatDateInput(iso: string | null): string {

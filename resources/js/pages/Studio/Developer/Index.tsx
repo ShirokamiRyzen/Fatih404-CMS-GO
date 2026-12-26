@@ -56,7 +56,7 @@ const MCP_TOOLS = [
     {
         name: 'create_post',
         args: 'title, content, excerpt?, cover_image?, meta_title?, meta_description?, og_image?, category_slug?, tags?, status?',
-        desc: 'Write and publish rich HTML (.grid-2, .grid-3, .callout, <figure>, <table>, <details>) with SEO metadata.',
+        desc: 'Write and publish rich HTML (.grid-2, .grid-3, .callout, <figure>, <table>, <details>) and LaTeX math ($...$, $$...$$, data-latex) with SEO metadata.',
     },
     {
         name: 'update_post',
@@ -68,7 +68,11 @@ const MCP_TOOLS = [
     { name: 'create_category', args: 'name, description?', desc: 'Create a category (Admin only).' },
     { name: 'list_tags', args: '—', desc: 'List all topic hashtags.' },
     { name: 'list_comments', args: 'post_id?, limit?', desc: 'List comments on accessible posts.' },
-    { name: 'create_comment', args: 'post_id, body, parent_id?', desc: 'Create a comment or reply on an accessible post.' },
+    {
+        name: 'create_comment',
+        args: 'post_id, body, parent_id?',
+        desc: 'Create a comment or reply on an accessible post.',
+    },
     { name: 'reply_comment', args: 'comment_id, body', desc: 'Reply to an existing comment.' },
     { name: 'update_comment', args: 'id, body', desc: 'Update a comment (author or admin).' },
     { name: 'delete_comment', args: 'id', desc: 'Delete a comment (author, post author, or admin).' },
@@ -297,8 +301,12 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
                             <TabsContent value="rest" className="space-y-5 pt-2">
                                 <div className="space-y-2">
                                     <p className="text-xs text-muted-foreground leading-relaxed">
-                                        Send <code className="font-mono text-foreground">Authorization: Bearer &lt;token&gt;</code>{' '}
-                                        on every request under <code className="font-mono text-foreground">{baseUrl}/api/v1</code>.
+                                        Send{' '}
+                                        <code className="font-mono text-foreground">
+                                            Authorization: Bearer &lt;token&gt;
+                                        </code>{' '}
+                                        on every request under{' '}
+                                        <code className="font-mono text-foreground">{baseUrl}/api/v1</code>.
                                     </p>
                                     <div className="rounded-lg border border-border divide-y divide-border text-xs font-mono">
                                         <div className="p-2.5 flex justify-between">
@@ -319,7 +327,9 @@ export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[];
                                         </div>
                                         <div className="p-2.5 flex justify-between">
                                             <span>GET / POST /api/v1/categories</span>
-                                            <span className="font-sans text-muted-foreground">Categories (POST Admin)</span>
+                                            <span className="font-sans text-muted-foreground">
+                                                Categories (POST Admin)
+                                            </span>
                                         </div>
                                         <div className="p-2.5 flex justify-between">
                                             <span>GET /api/v1/tags &amp; /api/v1/comments</span>

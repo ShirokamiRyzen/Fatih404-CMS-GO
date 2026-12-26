@@ -722,13 +722,13 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "create_post",
-			"description": "Create a new blog post with rich HTML content (supports .grid-2, .grid-3, .callout, .callout-tip, .callout-warn, <figure>/<figcaption>, <table>, <details>/<summary>, <video>, <iframe>), optional category, hashtags/topics, SEO metadata, and draft/published status.",
+			"description": "Create a new blog post with rich HTML content (supports .grid-2, .grid-3, .callout, .callout-tip, .callout-warn, <figure>/<figcaption>, <table>, <details>/<summary>, <video>, <iframe>) and LaTeX math (<span data-type=\"inline-math\" data-latex=\"...\"></span>, <div data-type=\"block-math\" data-latex=\"...\"></div>, or $...$ / $$...$$ / \\(...\\) / \\[...\\]), optional category, hashtags/topics, SEO metadata, and draft/published status.",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"title", "content"},
 				"properties": map[string]any{
 					"title":            map[string]any{"type": "string"},
-					"content":          map[string]any{"type": "string", "description": "Rich HTML content (supports layout classes .grid-2, .grid-3, .callout, <figure>, <table>, <details>)"},
+					"content":          map[string]any{"type": "string", "description": "Rich HTML content (supports layout classes .grid-2, .grid-3, .callout, <figure>, <table>, <details>, and LaTeX math via data-latex or $...$ / $$...$$ delimiters)"},
 					"excerpt":          map[string]any{"type": "string"},
 					"cover_image":      map[string]any{"type": "string"},
 					"meta_title":       map[string]any{"type": "string", "description": "Optional SEO title override (max 160 chars)"},
@@ -743,14 +743,14 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "update_post",
-			"description": "Update an existing blog post by id (including rich HTML content and SEO metadata).",
+			"description": "Update an existing blog post by id (including rich HTML content, LaTeX math, and SEO metadata).",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"id"},
 				"properties": map[string]any{
 					"id":               map[string]any{"type": "integer"},
 					"title":            map[string]any{"type": "string"},
-					"content":          map[string]any{"type": "string"},
+					"content":          map[string]any{"type": "string", "description": "Rich HTML content (supports LaTeX math via data-latex or $...$ / $$...$$ delimiters)"},
 					"excerpt":          map[string]any{"type": "string"},
 					"cover_image":      map[string]any{"type": "string"},
 					"meta_title":       map[string]any{"type": "string"},

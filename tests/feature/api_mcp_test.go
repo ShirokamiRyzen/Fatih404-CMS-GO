@@ -231,3 +231,41 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"method":  "resources/list",
 	}).AssertOK().AssertJSONCount("result.resources", 3)
 }
+
+func TestMCPLatexPostSupport(t *testing.T) {
+	client := tests.New(t)
+	writer := client.Create(factories.User)
+
+	const token = "cms_mcp_latex_1234567890abcdef1234567890abcdef1"
+	seedToken(t, client, writer, token)
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/list",
+	}).AssertOK().AssertSee("LaTeX")
+
+	latexContent := `<p>Inline <span data-type="inline-math" data-latex="E=mc^2"></span></p><div data-type="block-math" data-latex="\int_0^1 x^2\,dx = \frac{1}{3}"></div><p>Also $$a^2 + b^2 = c^2$$</p>`
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "create_post",
+			"arguments": map[string]any{
+				"title":   "LaTeX Math Article",
+				"content": latexContent,
+				"status":  "published",
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	post, err := model.Query[models.Post]().WhereEq("title", "LaTeX Math Article").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if post.Content != latexContent {
+		t.Fatalf("expected LaTeX content preserved, got %q", post.Content)
+	}
+}
