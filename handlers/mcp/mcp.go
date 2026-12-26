@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -101,11 +102,13 @@ func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
 	case "delete_post":
 		result, toolErr = callDeletePost(r, params.Arguments)
 	case "list_categories":
-		result, toolErr = model.Query[models.Category]().OrderBy("name").WithCount("posts").Get(r)
+		result, toolErr = callListCategories(r, params.Arguments)
 	case "create_category":
 		result, toolErr = callCreateCategory(r, params.Arguments)
 	case "list_tags":
-		result, toolErr = model.Query[models.Tag]().OrderBy("name").WithCount("posts").Get(r)
+		result, toolErr = callListTags(r, params.Arguments)
+	case "list_users":
+		result, toolErr = callListUsers(r, params.Arguments)
 	case "list_comments":
 		result, toolErr = callListComments(r, user, params.Arguments)
 	case "create_comment":
@@ -138,24 +141,32 @@ func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
 	})
 }
 
+func mcpPage(page, limit, defaultLimit, maxLimit int) pagination.Page {
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 || limit > maxLimit {
+		limit = defaultLimit
+	}
+	return pagination.Page{Number: page, Size: limit}
+}
+
 func callListPosts(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
 	var args struct {
-		Status string `json:"status"`
-		Query  string `json:"q"`
-		Limit  int    `json:"limit"`
+		Status       string `json:"status"`
+		Query        string `json:"q"`
+		CategoryID   int64  `json:"category_id"`
+		CategorySlug string `json:"category_slug"`
+		Page         int    `json:"page"`
+		Limit        int    `json:"limit"`
 	}
 	_ = json.Unmarshal(raw, &args)
-
-	limit := args.Limit
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
 
 	q := model.Query[models.Post]().
 		With("user", "category", "tags").
 		WithCount("comments").
 		Latest("updated_at").
-		Limit(limit)
+		Latest("id")
 
 	if !user.IsAdmin() {
 		q = q.WhereEq("user_id", user.ID)
@@ -163,11 +174,21 @@ func callListPosts(r *web.Request, user *models.User, raw json.RawMessage) (any,
 	if args.Status == string(models.StatusDraft) || args.Status == string(models.StatusPublished) {
 		q = q.WhereEq("status", args.Status)
 	}
-	if args.Query != "" {
-		q = q.WhereContains("title", args.Query)
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(pq *model.Builder[models.Post]) *model.Builder[models.Post] {
+			return pq.WhereContains("title", term).OrWhereLike("excerpt", "%"+term+"%", false)
+		})
+	}
+	if args.CategoryID > 0 {
+		q = q.WhereEq("category_id", args.CategoryID)
+	}
+	if slug := strings.TrimSpace(args.CategorySlug); slug != "" {
+		q = q.HasWhere("category", func(cq *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return cq.WhereEq("slug", slug)
+		})
 	}
 
-	return q.Get(r)
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 20, 50))
 }
 
 func callGetPost(r *web.Request, raw json.RawMessage) (any, error) {
@@ -482,21 +503,102 @@ func callCreateCategory(r *web.Request, raw json.RawMessage) (any, error) {
 	return cat, nil
 }
 
-func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+func callListCategories(r *web.Request, raw json.RawMessage) (any, error) {
 	var args struct {
-		PostID int64 `json:"post_id"`
-		Limit  int   `json:"limit"`
+		Query string `json:"q"`
+		Page  int    `json:"page"`
+		Limit int    `json:"limit"`
 	}
 	_ = json.Unmarshal(raw, &args)
 
-	limit := args.Limit
-	if limit <= 0 || limit > 50 {
-		limit = 25
+	q := model.Query[models.Category]().OrderBy("name").WithCount("posts")
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(cq *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return cq.WhereContains("name", term).OrWhereLike("slug", "%"+term+"%", false)
+		})
 	}
 
-	q := model.Query[models.Comment]().With("post", "user").Latest("created_at").Limit(limit)
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 25, 100))
+}
+
+func callListTags(r *web.Request, raw json.RawMessage) (any, error) {
+	var args struct {
+		Query string `json:"q"`
+		Page  int    `json:"page"`
+		Limit int    `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	q := model.Query[models.Tag]().OrderBy("name").WithCount("posts")
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(tq *model.Builder[models.Tag]) *model.Builder[models.Tag] {
+			return tq.WhereContains("name", term).OrWhereLike("slug", "%"+term+"%", false)
+		})
+	}
+
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 25, 100))
+}
+
+func callListUsers(r *web.Request, raw json.RawMessage) (any, error) {
+	if err := auth.Authorize(r, models.ManageUsers()); err != nil {
+		return nil, err
+	}
+
+	var args struct {
+		Query string `json:"q"`
+		Role  string `json:"role"`
+		Page  int    `json:"page"`
+		Limit int    `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	q := model.Query[models.User]().
+		WithCount("posts").
+		OrderBy("role").
+		OrderBy("name")
+
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(uq *model.Builder[models.User]) *model.Builder[models.User] {
+			return uq.WhereContains("name", term).
+				OrWhereLike("username", "%"+term+"%", false).
+				OrWhereLike("email", "%"+term+"%", false)
+		})
+	}
+	if args.Role == string(models.RoleAdmin) || args.Role == string(models.RoleWriter) {
+		q = q.WhereEq("role", args.Role)
+	}
+
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 20, 50))
+}
+
+func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		PostID int64  `json:"post_id"`
+		Query  string `json:"q"`
+		Type   string `json:"type"`
+		Page   int    `json:"page"`
+		Limit  int    `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	q := model.Query[models.Comment]().
+		With("post", "user").
+		Latest("created_at").
+		Latest("id")
+
 	if args.PostID > 0 {
 		q = q.WhereEq("post_id", args.PostID)
+	}
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(cq *model.Builder[models.Comment]) *model.Builder[models.Comment] {
+			return cq.WhereContains("body", term).OrWhereLike("author_name", "%"+term+"%", false)
+		})
+	}
+	switch args.Type {
+	case "root":
+		q = q.WhereNull("parent_id")
+	case "reply":
+		q = q.WhereNotNull("parent_id")
 	}
 	if !user.IsAdmin() {
 		q = q.HasWhere("post", func(pq *model.Builder[models.Post]) *model.Builder[models.Post] {
@@ -504,7 +606,7 @@ func callListComments(r *web.Request, user *models.User, raw json.RawMessage) (a
 		})
 	}
 
-	return q.Get(r)
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 25, 50))
 }
 
 func callCreateComment(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
@@ -699,13 +801,16 @@ func toolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "list_posts",
-			"description": "List blog posts accessible to the authenticated user (Admin sees all, Writer sees own).",
+			"description": "List paginated blog posts accessible to the authenticated user (Admin sees all, Writer sees own) with optional search, status, and category filters.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
-					"status": map[string]any{"type": "string", "enum": []string{"draft", "published"}},
-					"q":      map[string]any{"type": "string", "description": "Search title substring"},
-					"limit":  map[string]any{"type": "integer", "default": 20},
+					"status":        map[string]any{"type": "string", "enum": []string{"draft", "published"}},
+					"q":             map[string]any{"type": "string", "description": "Search title or excerpt"},
+					"category_id":   map[string]any{"type": "integer", "description": "Filter by category ID"},
+					"category_slug": map[string]any{"type": "string", "description": "Filter by category slug"},
+					"page":          map[string]any{"type": "integer", "default": 1},
+					"limit":         map[string]any{"type": "integer", "default": 20},
 				},
 			},
 		},
@@ -776,8 +881,15 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "list_categories",
-			"description": "List all blog categories with post counts.",
-			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+			"description": "List paginated blog categories with post counts and optional search.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"q":     map[string]any{"type": "string", "description": "Search category name or slug"},
+					"page":  map[string]any{"type": "integer", "default": 1},
+					"limit": map[string]any{"type": "integer", "default": 25},
+				},
+			},
 		},
 		{
 			"name":        "create_category",
@@ -793,16 +905,39 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "list_tags",
-			"description": "List all topic hashtags with post counts.",
-			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+			"description": "List paginated topic hashtags with post counts and optional search.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"q":     map[string]any{"type": "string", "description": "Search topic name or slug"},
+					"page":  map[string]any{"type": "integer", "default": 1},
+					"limit": map[string]any{"type": "integer", "default": 25},
+				},
+			},
+		},
+		{
+			"name":        "list_users",
+			"description": "List paginated registered accounts with post counts and optional search/role filters (Admin only).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"q":     map[string]any{"type": "string", "description": "Search name, username, or email"},
+					"role":  map[string]any{"type": "string", "enum": []string{"admin", "writer"}},
+					"page":  map[string]any{"type": "integer", "default": 1},
+					"limit": map[string]any{"type": "integer", "default": 20},
+				},
+			},
 		},
 		{
 			"name":        "list_comments",
-			"description": "List comments on accessible posts.",
+			"description": "List paginated comments on accessible posts with optional search, type (root/reply), and post_id filters.",
 			"inputSchema": map[string]any{
 				"type": "object",
 				"properties": map[string]any{
 					"post_id": map[string]any{"type": "integer"},
+					"q":       map[string]any{"type": "string", "description": "Search comment body or author name"},
+					"type":    map[string]any{"type": "string", "enum": []string{"root", "reply"}},
+					"page":    map[string]any{"type": "integer", "default": 1},
 					"limit":   map[string]any{"type": "integer", "default": 25},
 				},
 			},

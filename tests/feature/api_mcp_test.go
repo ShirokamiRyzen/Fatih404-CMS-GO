@@ -123,7 +123,7 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"jsonrpc": "2.0",
 		"id":      2,
 		"method":  "tools/list",
-	}).AssertOK().AssertJSONCount("result.tools", 13)
+	}).AssertOK().AssertJSONCount("result.tools", 14)
 
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
@@ -268,4 +268,105 @@ func TestMCPLatexPostSupport(t *testing.T) {
 	if post.Content != latexContent {
 		t.Fatalf("expected LaTeX content preserved, got %q", post.Content)
 	}
+}
+
+func TestMCPPaginatedFiltersAndListUsers(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User.State(factories.Admin))
+	writer := client.Create(factories.User)
+	cat := client.Create(factories.Category)
+	tag := client.Create(factories.Tag)
+
+	post := client.Create(factories.Post.For(writer), func(p *models.Post) {
+		p.Title = "MCP Searchable Post"
+		p.Slug = "mcp-searchable-post"
+		p.CategoryID = &cat.ID
+	})
+	parent := client.Create(factories.Comment, func(c *models.Comment) {
+		c.PostID = post.ID
+		c.AuthorName = "Reader"
+		c.Body = "Root question"
+	})
+	client.Create(factories.Comment, func(c *models.Comment) {
+		c.PostID = post.ID
+		c.ParentID = &parent.ID
+		c.AuthorName = "Writer"
+		c.Body = "Filtered MCP reply"
+	})
+
+	const adminToken = "cms_mcp_admin_filter_1234567890abcdef1234567890"
+	const writerToken = "cms_mcp_writer_filter_1234567890abcdef123456789"
+	seedToken(t, client, admin, adminToken)
+	seedToken(t, client, writer, writerToken)
+
+	client.WithToken(adminToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "list_posts",
+			"arguments": map[string]any{
+				"q":             "Searchable",
+				"category_slug": cat.Slug,
+				"page":          1,
+				"limit":         5,
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee("MCP Searchable Post")
+
+	client.WithToken(adminToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "list_comments",
+			"arguments": map[string]any{
+				"post_id": post.ID,
+				"q":       "Filtered MCP",
+				"type":    "reply",
+				"page":    1,
+				"limit":   5,
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee("Filtered MCP reply")
+
+	client.WithToken(adminToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      3,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_categories",
+			"arguments": map[string]any{"q": cat.Name, "page": 1, "limit": 5},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee(cat.Slug)
+
+	client.WithToken(adminToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      4,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_tags",
+			"arguments": map[string]any{"q": tag.Name, "page": 1, "limit": 5},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee(tag.Slug)
+
+	client.WithToken(adminToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      5,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_users",
+			"arguments": map[string]any{"role": "admin", "page": 1, "limit": 5},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee(admin.Username)
+
+	client.WithToken(writerToken).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      6,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_users",
+			"arguments": map[string]any{},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", true)
 }

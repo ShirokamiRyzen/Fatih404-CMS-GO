@@ -51,7 +51,7 @@ function CopyBlock({ code, label }: { code: string; label?: string }) {
 }
 
 const MCP_TOOLS = [
-    { name: 'list_posts', args: 'status?, q?, limit?', desc: 'List posts (Admin: all, Writer: own).' },
+    { name: 'list_posts', args: 'status?, q?, category_id?, category_slug?, page?, limit?', desc: 'List paginated posts (Admin: all, Writer: own) with filters.' },
     { name: 'get_post', args: 'id? | slug?', desc: 'Fetch a single post with tags and comments.' },
     {
         name: 'create_post',
@@ -64,10 +64,11 @@ const MCP_TOOLS = [
         desc: 'Update an existing article, layout HTML, or SEO/OpenGraph fields.',
     },
     { name: 'delete_post', args: 'id', desc: 'Delete an article.' },
-    { name: 'list_categories', args: '—', desc: 'List available categories.' },
+    { name: 'list_categories', args: 'q?, page?, limit?', desc: 'List paginated categories with optional search.' },
     { name: 'create_category', args: 'name, description?', desc: 'Create a category (Admin only).' },
-    { name: 'list_tags', args: '—', desc: 'List all topic hashtags.' },
-    { name: 'list_comments', args: 'post_id?, limit?', desc: 'List comments on accessible posts.' },
+    { name: 'list_tags', args: 'q?, page?, limit?', desc: 'List paginated topic hashtags with optional search.' },
+    { name: 'list_users', args: 'q?, role?, page?, limit?', desc: 'List registered accounts (Admin only).' },
+    { name: 'list_comments', args: 'post_id?, q?, type?, page?, limit?', desc: 'List paginated comments with search & type filters.' },
     {
         name: 'create_comment',
         args: 'post_id, body, parent_id?',
