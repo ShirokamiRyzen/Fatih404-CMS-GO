@@ -97,7 +97,7 @@ export default function BlogShow({ post }: { post: Post }) {
         const isEditing = editingCommentId === comment.id;
 
         return (
-            <div key={comment.id} className="space-y-3">
+            <div key={comment.id}>
                 <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -262,15 +262,33 @@ export default function BlogShow({ post }: { post: Post }) {
                     )}
                 </motion.div>
 
-                {comment.replies.length > 0 && (
-                    <div
-                        className={
-                            depth < 3 ? 'ml-4 sm:ml-8 pl-4 border-l-2 border-border space-y-3' : 'space-y-3'
-                        }
-                    >
-                        {comment.replies.map((reply, rIdx) => renderCommentNode(reply, depth + 1, rIdx))}
-                    </div>
-                )}
+                {comment.replies.length > 0 &&
+                    (depth < 3 ? (
+                        <div className="relative">
+                            {comment.replies.map((reply, rIdx) => {
+                                const isLast = rIdx === comment.replies.length - 1;
+                                return (
+                                    <div key={reply.id} className="relative pl-8 sm:pl-10 pt-3">
+                                        {!isLast && (
+                                            <span
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute left-4 sm:left-5 top-0 bottom-0 w-px bg-border"
+                                            />
+                                        )}
+                                        <span
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute left-4 sm:left-5 top-0 h-[46px] w-4 sm:w-5 rounded-bl-xl border-b border-l border-border"
+                                        />
+                                        {renderCommentNode(reply, depth + 1, rIdx)}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="pt-3 space-y-3">
+                            {comment.replies.map((reply, rIdx) => renderCommentNode(reply, depth + 1, rIdx))}
+                        </div>
+                    ))}
             </div>
         );
     }
@@ -288,65 +306,71 @@ export default function BlogShow({ post }: { post: Post }) {
 
                 <div className="rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-xs">
                     <header className="space-y-4">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        {post.status === 'draft' && <Badge variant="destructive">Draft Preview</Badge>}
-                        {post.category && (
-                            <Link href={`/?category=${post.category.slug}`}>
-                                <Badge variant="secondary">{post.category.name}</Badge>
-                            </Link>
-                        )}
-                        <time dateTime={post.published_at || post.created_at}>
-                            {new Date(post.published_at || post.created_at).toLocaleDateString('en-US', {
-                                year: 'numeric',
-                                month: 'long',
-                                day: 'numeric',
-                            })}
-                        </time>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1.5">
-                            <UserAvatar src={post.user?.avatar} name={post.user?.name || 'Staff'} size="xs" />
-                            <span>{post.user?.name || 'Staff'}</span>
-                        </span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" />
-                            {post.reading_time || 1} min read
-                        </span>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1">
-                            <Eye className="h-3.5 w-3.5" />
-                            {post.views ?? 0} views
-                        </span>
-                    </div>
-
-                    <h1 className="font-serif text-4xl sm:text-5xl leading-[1.12] tracking-tight text-foreground">
-                        {post.title}
-                    </h1>
-
-                    {post.excerpt && <p className="text-lg text-muted-foreground leading-relaxed">{post.excerpt}</p>}
-
-                    {post.tags && post.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                            {post.tags.map((tag) => (
-                                <Link
-                                    key={tag.id}
-                                    href={`/?tag=${tag.slug}`}
-                                    className="rounded-md border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                                >
-                                    #{tag.name}
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            {post.status === 'draft' && <Badge variant="destructive">Draft Preview</Badge>}
+                            {post.category && (
+                                <Link href={`/?category=${post.category.slug}`}>
+                                    <Badge variant="secondary">{post.category.name}</Badge>
                                 </Link>
-                            ))}
+                            )}
+                            <time dateTime={post.published_at || post.created_at}>
+                                {new Date(post.published_at || post.created_at).toLocaleDateString('en-US', {
+                                    year: 'numeric',
+                                    month: 'long',
+                                    day: 'numeric',
+                                })}
+                            </time>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <UserAvatar src={post.user?.avatar} name={post.user?.name || 'Staff'} size="xs" />
+                                <span>{post.user?.name || 'Staff'}</span>
+                            </span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5" />
+                                {post.reading_time || 1} min read
+                            </span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-1">
+                                <Eye className="h-3.5 w-3.5" />
+                                {post.views ?? 0} views
+                            </span>
+                        </div>
+
+                        <h1 className="font-serif text-4xl sm:text-5xl leading-[1.12] tracking-tight text-foreground">
+                            {post.title}
+                        </h1>
+
+                        {post.excerpt && (
+                            <p className="text-lg text-muted-foreground leading-relaxed">{post.excerpt}</p>
+                        )}
+
+                        {post.tags && post.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {post.tags.map((tag) => (
+                                    <Link
+                                        key={tag.id}
+                                        href={`/?tag=${tag.slug}`}
+                                        className="rounded-md border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                                    >
+                                        #{tag.name}
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+                    </header>
+
+                    {post.cover_image && (
+                        <div className="mt-8 overflow-hidden rounded-xl border border-border bg-muted">
+                            <img
+                                src={post.cover_image}
+                                alt={post.title}
+                                className="w-full max-h-[460px] object-cover"
+                            />
                         </div>
                     )}
-                </header>
 
-                {post.cover_image && (
-                    <div className="mt-8 overflow-hidden rounded-xl border border-border bg-muted">
-                        <img src={post.cover_image} alt={post.title} className="w-full max-h-[460px] object-cover" />
-                    </div>
-                )}
-
-                <Separator className="my-8" />
+                    <Separator className="my-8" />
 
                     <div className="prose-editorial" dangerouslySetInnerHTML={{ __html: safeHtml }} />
                 </div>
