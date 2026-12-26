@@ -117,9 +117,9 @@ export default function BlogShow({ post }: { post: Post }) {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                    className="rounded-xl border border-border bg-card p-5 space-y-2.5"
+                    className="rounded-xl border border-border bg-card p-3.5 sm:p-5 space-y-2.5"
                 >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
                             <UserAvatar src={comment.user?.avatar} name={comment.author_name} size="sm" />
                             <div className="flex flex-wrap items-center gap-2">
@@ -292,7 +292,7 @@ export default function BlogShow({ post }: { post: Post }) {
                                         )}
                                         <span
                                             aria-hidden="true"
-                                            className="pointer-events-none absolute left-4 sm:left-5 top-0 h-[46px] w-4 sm:w-5 rounded-bl-xl border-b border-l border-border"
+                                            className="pointer-events-none absolute left-4 sm:left-5 top-0 h-[40px] sm:h-[46px] w-4 sm:w-5 rounded-bl-xl border-b border-l border-border"
                                         />
                                         {renderCommentNode(reply, depth + 1, rIdx)}
                                     </div>
@@ -310,7 +310,7 @@ export default function BlogShow({ post }: { post: Post }) {
 
     return (
         <PublicLayout>
-            <article className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-10 pt-8 pb-12">
+            <article className="mx-auto max-w-5xl px-3 sm:px-6 lg:px-10 pt-5 sm:pt-8 pb-10 sm:pb-12">
                 <Link
                     href="/"
                     className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-6"
@@ -319,7 +319,7 @@ export default function BlogShow({ post }: { post: Post }) {
                     All articles
                 </Link>
 
-                <div className="rounded-2xl border border-border bg-card p-6 sm:p-10 shadow-xs">
+                <div className="rounded-2xl border border-border bg-card p-4 sm:p-8 lg:p-10 shadow-xs min-w-0 overflow-x-clip">
                     <header className="space-y-4">
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             {post.status === 'draft' && <Badge variant="destructive">Draft Preview</Badge>}
@@ -352,12 +352,12 @@ export default function BlogShow({ post }: { post: Post }) {
                             </span>
                         </div>
 
-                        <h1 className="font-serif text-4xl sm:text-5xl leading-[1.12] tracking-tight text-foreground">
+                        <h1 className="font-serif text-2xl sm:text-4xl lg:text-5xl leading-[1.18] sm:leading-[1.12] tracking-tight text-foreground">
                             {post.title}
                         </h1>
 
                         {post.excerpt && (
-                            <p className="text-lg text-muted-foreground leading-relaxed">{post.excerpt}</p>
+                            <p className="text-sm sm:text-lg text-muted-foreground leading-relaxed">{post.excerpt}</p>
                         )}
 
                         {post.tags && post.tags.length > 0 && (
@@ -421,7 +421,7 @@ export default function BlogShow({ post }: { post: Post }) {
 
                 <section id="comments" className="space-y-8">
                     <div className="flex items-center justify-between">
-                        <h2 className="font-serif text-2xl tracking-tight text-foreground flex items-center gap-2">
+                        <h2 className="font-serif text-xl sm:text-2xl tracking-tight text-foreground flex items-center gap-2">
                             <MessageSquare className="h-5 w-5 text-muted-foreground" />
                             Comments ({post.comments?.length ?? 0})
                         </h2>

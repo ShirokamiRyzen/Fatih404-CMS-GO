@@ -83,12 +83,12 @@ export default function BlogIndex({
         <PublicLayout>
             <Head title="Journal" />
 
-            <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-10 pt-12 pb-8">
+            <section className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-10 pt-8 sm:pt-12 pb-8">
                 <div className="max-w-2xl space-y-3">
-                    <h1 className="font-serif text-4xl sm:text-5xl tracking-tight text-foreground">
+                    <h1 className="font-serif text-3xl sm:text-5xl tracking-tight text-foreground">
                         Notes, essays, and stories.
                     </h1>
-                    <p className="text-base text-muted-foreground leading-relaxed">
+                    <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
                         A minimalist editorial space. Filter by category, topic hashtag, or publication date.
                     </p>
                 </div>
@@ -288,11 +288,14 @@ export default function BlogIndex({
                                             <span>Article</span>
                                         )}
                                         <time dateTime={post.published_at || post.created_at}>
-                                            {new Date(post.published_at || post.created_at).toLocaleDateString('en-US', {
-                                                year: 'numeric',
-                                                month: 'short',
-                                                day: 'numeric',
-                                            })}
+                                            {new Date(post.published_at || post.created_at).toLocaleDateString(
+                                                'en-US',
+                                                {
+                                                    year: 'numeric',
+                                                    month: 'short',
+                                                    day: 'numeric',
+                                                },
+                                            )}
                                         </time>
                                     </div>
 

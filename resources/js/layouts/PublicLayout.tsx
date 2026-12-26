@@ -11,19 +11,21 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
     const user = auth?.user;
 
     return (
-        <div className="min-h-screen flex flex-col bg-background text-foreground transition-colors duration-200">
+        <div className="min-h-screen flex flex-col bg-background text-foreground overflow-x-clip transition-colors duration-200">
             <header className="sticky top-0 z-30 border-b border-border bg-white/75 dark:bg-[#12161f]/75 shadow-xs backdrop-blur-md supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-[#12161f]/70 transition-colors duration-200">
-                <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
+                <div className="mx-auto flex h-14 sm:h-16 max-w-7xl items-center justify-between px-3 sm:px-6 lg:px-10">
                     <Link href="/" className="flex items-center gap-2.5 group">
                         <img
                             src="/app-icon.png"
                             alt={name || 'Editorial'}
                             className="h-7 w-7 rounded-md object-cover transition-transform duration-200 group-hover:scale-105"
                         />
-                        <span className="font-serif text-xl tracking-tight text-foreground">{name || 'Editorial'}</span>
+                        <span className="font-serif text-lg sm:text-xl tracking-tight text-foreground">
+                            {name || 'Editorial'}
+                        </span>
                     </Link>
 
-                    <nav className="flex items-center gap-2">
+                    <nav className="flex items-center gap-1.5 sm:gap-2">
                         <Link
                             href="/"
                             className="text-sm text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
@@ -47,7 +49,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
 
-            <main className="flex-1">
+            <main className="flex-1 min-w-0">
                 <PageTransition>{children}</PageTransition>
             </main>
 
