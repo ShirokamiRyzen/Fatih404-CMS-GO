@@ -1,6 +1,7 @@
 package comments
 
 import (
+	"net/http"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -81,8 +82,19 @@ func Store(r *web.Request) *web.Response {
 	return web.RedirectRoute("blog.show", "slug", post.Slug)
 }
 
+type CommentFilters struct {
+	Q      string `json:"q"`
+	Type   string `json:"type"`
+	PostID int64  `json:"post_id"`
+}
+
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
+	filters, err := r.Query[CommentFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	query := model.Query[models.Comment]().
 		With("post", "user").
 		Latest("created_at").
@@ -93,15 +105,73 @@ func Index(r *web.Request) *web.Response {
 			return q.WhereEq("user_id", user.ID)
 		})
 	}
+	if filters.Q != "" {
+		query = query.WhereGroup(func(q *model.Builder[models.Comment]) *model.Builder[models.Comment] {
+			return q.WhereContains("body", filters.Q).OrWhereLike("author_name", "%"+filters.Q+"%", false)
+		})
+	}
+	switch filters.Type {
+	case "root":
+		query = query.WhereNull("parent_id")
+	case "reply":
+		query = query.WhereNotNull("parent_id")
+	}
+	if filters.PostID > 0 {
+		query = query.WhereEq("post_id", filters.PostID)
+	}
 
-	comments, err := query.Paginate(r, r.Page(20))
+	comments, err := query.Paginate(r, r.Page(15))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	postsQuery := model.Query[models.Post]().
+		Latest("updated_at")
+	if !user.IsAdmin() {
+		postsQuery = postsQuery.WhereEq("user_id", user.ID)
+	}
+	posts, err := postsQuery.Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("Studio/Comments/Index", inertia.Props{
 		"comments": comments.WithQueryString(),
+		"filters":  filters,
+		"posts":    posts,
 	})
+}
+
+func Reply(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+	parent, err := model.Query[models.Comment]().With("post").FromRoute(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if parent.Post == nil || (!user.IsAdmin() && parent.Post.UserID != user.ID && parent.Post.Status != models.StatusPublished) {
+		return web.Abort(http.StatusForbidden)
+	}
+
+	form, err := r.Validate[UpdateComment]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	reply := models.Comment{
+		PostID:     parent.PostID,
+		ParentID:   &parent.ID,
+		UserID:     &user.ID,
+		AuthorName: user.Name,
+		Body:       strings.TrimSpace(form.Body),
+	}
+	if err := model.Create(r, &reply); err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "status", "Reply posted.")
+
+	return web.Back()
 }
 
 type UpdateComment struct {

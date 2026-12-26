@@ -1,28 +1,43 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Clock, ExternalLink, Eye, MessageSquare, PenLine, Search, Trash2 } from 'lucide-react';
+import { Clock, ExternalLink, Eye, MessageSquare, PenLine, Search, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import PaginationBar from '@/components/PaginationBar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import StudioLayout from '@/layouts/StudioLayout';
-import type { Paginator, Post } from '@/types';
+import type { Category, Paginator, Post } from '@/types';
+
+interface PostFilters {
+    q: string;
+    status: string;
+    category_id: number;
+}
 
 export default function PostsIndex({
     posts,
     filters,
+    categories,
 }: {
     posts: Paginator<Post>;
-    filters: { q: string; status: string };
+    filters: PostFilters;
+    categories: Category[];
 }) {
     const confirm = useConfirm();
-    const [q, setQ] = useState(filters.q || '');
+    const [q, setQ] = useState(filters?.q || '');
 
-    function applyFilter(patch: Partial<{ q: string; status: string }>) {
-        const merged = { ...filters, ...patch };
-        const next: Record<string, string> = {};
+    function applyFilter(patch: Partial<PostFilters>) {
+        const merged = {
+            q: filters?.q || '',
+            status: filters?.status || '',
+            category_id: filters?.category_id || 0,
+            ...patch,
+        };
+        const next: Record<string, string | number> = {};
         if (merged.q) next.q = merged.q;
         if (merged.status) next.status = merged.status;
+        if (merged.category_id > 0) next.category_id = merged.category_id;
         router.get('/studio/posts', next, { preserveState: true, replace: true });
     }
 
@@ -30,6 +45,13 @@ export default function PostsIndex({
         e.preventDefault();
         applyFilter({ q: q.trim() });
     }
+
+    function clearFilters() {
+        setQ('');
+        router.get('/studio/posts', {}, { preserveState: true, replace: true });
+    }
+
+    const hasFilters = Boolean(filters?.q) || Boolean(filters?.status) || (filters?.category_id ?? 0) > 0;
 
     async function handleDelete(post: Post) {
         const ok = await confirm({
@@ -57,7 +79,7 @@ export default function PostsIndex({
         >
             <Head title="Posts" />
 
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+            <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
                 <form onSubmit={handleSearch} className="flex gap-2 flex-1 max-w-md">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -73,18 +95,43 @@ export default function PostsIndex({
                     </Button>
                 </form>
 
-                <div className="flex items-center gap-1.5">
-                    {['', 'published', 'draft'].map((st) => (
-                        <Button
-                            key={st || 'all'}
-                            size="sm"
-                            variant={filters.status === st ? 'default' : 'outline'}
-                            onClick={() => applyFilter({ status: st })}
-                            className="capitalize"
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                        {['', 'published', 'draft'].map((st) => (
+                            <Button
+                                key={st || 'all'}
+                                size="sm"
+                                variant={(filters?.status || '') === st ? 'default' : 'outline'}
+                                onClick={() => applyFilter({ status: st })}
+                                className="capitalize"
+                            >
+                                {st || 'All'}
+                            </Button>
+                        ))}
+                    </div>
+
+                    {categories.length > 0 && (
+                        <select
+                            aria-label="Filter by category"
+                            value={filters?.category_id || ''}
+                            onChange={(e) => applyFilter({ category_id: Number(e.target.value) || 0 })}
+                            className="h-9 max-w-[180px] rounded-md border border-input bg-card px-2.5 text-sm text-foreground"
                         >
-                            {st || 'All'}
+                            <option value="">All categories</option>
+                            {categories.map((cat) => (
+                                <option key={cat.id} value={cat.id}>
+                                    {cat.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
+                    {hasFilters && (
+                        <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                            <X className="h-3.5 w-3.5" />
+                            Reset
                         </Button>
-                    ))}
+                    )}
                 </div>
             </div>
 
@@ -164,23 +211,7 @@ export default function PostsIndex({
                 )}
             </div>
 
-            {posts.last_page > 1 && (
-                <div className="flex items-center justify-center gap-2">
-                    {posts.prev_page_url && (
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={posts.prev_page_url}>Previous</Link>
-                        </Button>
-                    )}
-                    <span className="text-xs text-muted-foreground px-3">
-                        Page {posts.current_page} of {posts.last_page}
-                    </span>
-                    {posts.next_page_url && (
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={posts.next_page_url}>Next</Link>
-                        </Button>
-                    )}
-                </div>
-            )}
+            <PaginationBar paginator={posts} />
         </StudioLayout>
     );
 }

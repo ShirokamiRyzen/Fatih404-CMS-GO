@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { ComponentType, ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PageTransition from '@/components/PageTransition';
 import ThemeToggle from '@/components/ThemeToggle';
 import UserAvatar from '@/components/UserAvatar';
@@ -37,6 +37,8 @@ interface NavGroup {
     items: NavItem[];
 }
 
+let savedSidebarScrollTop = 0;
+
 export default function StudioLayout({
     title,
     actions,
@@ -51,6 +53,13 @@ export default function StudioLayout({
     const user = auth.user!;
     const currentUrl = page.url.split('?')[0];
     const [mobileOpen, setMobileOpen] = useState(false);
+    const desktopNavRef = useRef<HTMLElement>(null);
+
+    useLayoutEffect(() => {
+        if (desktopNavRef.current) {
+            desktopNavRef.current.scrollTop = savedSidebarScrollTop;
+        }
+    }, []);
 
     useEffect(() => {
         setMobileOpen(false);
@@ -135,7 +144,17 @@ export default function StudioLayout({
                 </Button>
             </div>
 
-            <nav className="flex-1 px-3 py-1 space-y-4 overflow-y-auto">
+            <nav
+                ref={isMobile ? undefined : desktopNavRef}
+                onScroll={
+                    isMobile
+                        ? undefined
+                        : (e) => {
+                              savedSidebarScrollTop = e.currentTarget.scrollTop;
+                          }
+                }
+                className="flex-1 px-3 py-1 space-y-4 overflow-y-auto"
+            >
                 {navGroups.map((group) => (
                     <div key={group.title} className="space-y-1">
                         <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
@@ -143,9 +162,7 @@ export default function StudioLayout({
                         </p>
                         <div className="space-y-0.5">
                             {group.items.map((item) => {
-                                const active = item.exact
-                                    ? currentUrl === item.href
-                                    : currentUrl.startsWith(item.href);
+                                const active = item.exact ? currentUrl === item.href : currentUrl.startsWith(item.href);
                                 const Icon = item.icon;
                                 return (
                                     <Link
@@ -189,9 +206,9 @@ export default function StudioLayout({
     );
 
     return (
-        <div className="min-h-screen bg-background text-foreground flex overflow-x-hidden transition-colors duration-200">
+        <div className="min-h-screen bg-background text-foreground flex overflow-x-clip transition-colors duration-200">
             {/* Desktop Sidebar */}
-            <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col border-r border-border bg-card transition-colors duration-200">
+            <aside className="hidden md:flex md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:flex-col border-r border-border bg-card overflow-hidden transition-colors duration-200">
                 {sidebarContent(false)}
             </aside>
 
@@ -241,9 +258,7 @@ export default function StudioLayout({
                 </header>
 
                 <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
-                    <PageTransition className="space-y-6 min-w-0">
-                        {children}
-                    </PageTransition>
+                    <PageTransition className="space-y-6 min-w-0">{children}</PageTransition>
                 </main>
             </div>
         </div>

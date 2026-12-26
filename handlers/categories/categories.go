@@ -30,21 +30,38 @@ func (f *CategoryInput) Rules() validation.Rules {
 	)
 }
 
+type CategoryFilters struct {
+	Q string `json:"q"`
+}
+
 func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageCategories()); err != nil {
 		return web.Fail(err)
 	}
 
-	categories, err := model.Query[models.Category]().
+	filters, err := r.Query[CategoryFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	query := model.Query[models.Category]().
 		OrderBy("name").
-		WithCount("posts").
-		Get(r)
+		WithCount("posts")
+
+	if filters.Q != "" {
+		query = query.WhereGroup(func(q *model.Builder[models.Category]) *model.Builder[models.Category] {
+			return q.WhereContains("name", filters.Q).OrWhereLike("slug", "%"+filters.Q+"%", false)
+		})
+	}
+
+	categories, err := query.Paginate(r, r.Page(15))
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("Studio/Categories/Index", inertia.Props{
-		"categories": categories,
+		"categories": categories.WithQueryString(),
+		"filters":    filters,
 	})
 }
 

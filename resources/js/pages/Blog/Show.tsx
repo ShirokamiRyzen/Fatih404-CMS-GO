@@ -1,7 +1,7 @@
 import { Form, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Clock, Eye, MessageSquare, Pencil, Reply, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import CommentContent from '@/components/CommentContent';
 import ImageLightbox, { type LightboxImage } from '@/components/ImageLightbox';
 import UserAvatar from '@/components/UserAvatar';
@@ -35,6 +35,13 @@ function buildCommentTree(comments: Comment[]): CommentNode[] {
     return roots;
 }
 
+const COMMENTS_PAGE_SIZE = 10;
+
+function containsComment(node: CommentNode, targetId: number): boolean {
+    if (node.id === targetId) return true;
+    return node.replies.some((r) => containsComment(r, targetId));
+}
+
 export default function BlogShow({ post }: { post: Post }) {
     const page = usePage<SharedProps>();
     const currentUser = page.props.auth?.user;
@@ -44,6 +51,49 @@ export default function BlogShow({ post }: { post: Post }) {
     const [editBody, setEditBody] = useState('');
     const [editProcessing, setEditProcessing] = useState(false);
     const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
+    const [visibleRootCount, setVisibleRootCount] = useState(COMMENTS_PAGE_SIZE);
+    const [highlightedCommentId, setHighlightedCommentId] = useState<number | null>(null);
+
+    const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
+    const commentTree = useMemo(() => buildCommentTree(post.comments ?? []), [post.comments]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        let highlightTimer: number | undefined;
+        let scrollTimer: number | undefined;
+
+        function focusCommentFromHash() {
+            const match = /^#comment-(\d+)$/.exec(window.location.hash);
+            if (!match) return;
+            const targetId = Number(match[1]);
+            if (!targetId) return;
+
+            const rootIdx = commentTree.findIndex((node) => containsComment(node, targetId));
+            if (rootIdx >= 0) {
+                setVisibleRootCount((prev) => {
+                    const needed = Math.ceil((rootIdx + 1) / COMMENTS_PAGE_SIZE) * COMMENTS_PAGE_SIZE;
+                    return Math.max(prev, needed);
+                });
+            }
+
+            setHighlightedCommentId(targetId);
+            scrollTimer = window.setTimeout(() => {
+                document.getElementById(`comment-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 80);
+            highlightTimer = window.setTimeout(() => {
+                setHighlightedCommentId((curr) => (curr === targetId ? null : curr));
+            }, 2600);
+        }
+
+        focusCommentFromHash();
+        window.addEventListener('hashchange', focusCommentFromHash);
+        return () => {
+            window.removeEventListener('hashchange', focusCommentFromHash);
+            if (highlightTimer) window.clearTimeout(highlightTimer);
+            if (scrollTimer) window.clearTimeout(scrollTimer);
+        };
+    }, [commentTree]);
 
     function handleArticleContentClick(e: React.MouseEvent<HTMLDivElement>) {
         const target = e.target;
@@ -58,8 +108,8 @@ export default function BlogShow({ post }: { post: Post }) {
         });
     }
 
-    const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
-    const commentTree = useMemo(() => buildCommentTree(post.comments ?? []), [post.comments]);
+    const visibleComments = commentTree.slice(0, visibleRootCount);
+    const remainingRootComments = Math.max(0, commentTree.length - visibleComments.length);
 
     function canEditComment(comment: Comment): boolean {
         if (!currentUser) return false;
@@ -110,14 +160,17 @@ export default function BlogShow({ post }: { post: Post }) {
     function renderCommentNode(comment: CommentNode, depth: number, idx: number) {
         const isReplying = replyingToId === comment.id;
         const isEditing = editingCommentId === comment.id;
+        const isHighlighted = highlightedCommentId === comment.id;
 
         return (
-            <div key={comment.id}>
+            <div key={comment.id} id={`comment-${comment.id}`} className="scroll-mt-24">
                 <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                    className="rounded-xl border border-border bg-card p-3.5 sm:p-5 space-y-2.5"
+                    className={`rounded-xl border border-border bg-card p-3.5 sm:p-5 space-y-2.5 transition-shadow ${
+                        isHighlighted ? 'ring-2 ring-primary/50 border-primary/40' : ''
+                    }`}
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
@@ -134,10 +187,12 @@ export default function BlogShow({ post }: { post: Post }) {
                                     </Badge>
                                 )}
                                 <span className="text-xs text-muted-foreground">
-                                    {new Date(comment.created_at).toLocaleDateString('en-US', {
+                                    {new Date(comment.created_at).toLocaleString('en-US', {
                                         month: 'short',
                                         day: 'numeric',
                                         year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
                                     })}
                                 </span>
                             </div>
@@ -488,7 +543,20 @@ export default function BlogShow({ post }: { post: Post }) {
                             <p className="text-sm text-muted-foreground">No comments yet. Start the conversation.</p>
                         )}
 
-                        {commentTree.map((comment, idx) => renderCommentNode(comment, 0, idx))}
+                        {visibleComments.map((comment, idx) => renderCommentNode(comment, 0, idx))}
+
+                        {remainingRootComments > 0 && (
+                            <div className="pt-2 flex justify-center">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setVisibleRootCount((prev) => prev + COMMENTS_PAGE_SIZE)}
+                                >
+                                    Load comments ({remainingRootComments} more)
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </section>
             </article>

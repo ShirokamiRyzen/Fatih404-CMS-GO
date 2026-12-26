@@ -129,8 +129,8 @@ func TestWriterAndAdminPostAuthorization(t *testing.T) {
 	}
 
 	// Visiting published post increments views.
-	client.Get("/posts/" + post.Slug).AssertOK().AssertProp("post.views", 1)
-	client.Get("/posts/" + post.Slug).AssertOK().AssertProp("post.views", 2)
+	client.Get("/posts/"+post.Slug).AssertOK().AssertProp("post.views", 1)
+	client.Get("/posts/"+post.Slug).AssertOK().AssertProp("post.views", 2)
 
 	// Writer B cannot edit or delete Writer A's post.
 	client.ActingAs(&writerB).GetRoute("studio.posts.edit", &post).AssertForbidden()
@@ -257,4 +257,58 @@ func TestMediaUploadRequiresAuthAndStoresImage(t *testing.T) {
 		AssertOK()
 
 	res.AssertJSON(map[string]any{"kind": "image"})
+}
+
+func TestStudioCommentReplyAndPaginatedFilters(t *testing.T) {
+	client := tests.New(t)
+	admin := client.Create(factories.User.State(factories.Admin))
+	cat := client.Create(factories.Category)
+	tag := client.Create(factories.Tag)
+	post := client.Create(factories.Post.For(admin), func(p *models.Post) {
+		p.Title = "Studio Filter Target"
+		p.Slug = "studio-filter-target"
+		p.CategoryID = &cat.ID
+	})
+	parent := client.Create(factories.Comment, func(c *models.Comment) {
+		c.PostID = post.ID
+		c.AuthorName = "Reader"
+		c.Body = "Parent question"
+	})
+
+	client.ActingAs(&admin).From("/studio/comments").
+		Post(fmt.Sprintf("/studio/comments/%d/reply", parent.ID), url.Values{
+			"body": {"Studio reply answer"},
+		}).
+		AssertRedirect("/studio/comments")
+
+	client.AssertDatabaseHas("comments", db.Values{
+		"post_id":   post.ID,
+		"parent_id": parent.ID,
+		"body":      "Studio reply answer",
+	})
+
+	client.ActingAs(&admin).
+		Get(fmt.Sprintf("/studio/comments?q=Studio+reply&type=reply&post_id=%d", post.ID)).
+		AssertOK().
+		AssertInertia("Studio/Comments/Index")
+
+	client.ActingAs(&admin).
+		Get(fmt.Sprintf("/studio/posts?q=Target&status=published&category_id=%d", cat.ID)).
+		AssertOK().
+		AssertInertia("Studio/Posts/Index")
+
+	client.ActingAs(&admin).
+		Get(fmt.Sprintf("/studio/categories?q=%s", url.QueryEscape(cat.Name))).
+		AssertOK().
+		AssertInertia("Studio/Categories/Index")
+
+	client.ActingAs(&admin).
+		Get(fmt.Sprintf("/studio/tags?q=%s", url.QueryEscape(tag.Name))).
+		AssertOK().
+		AssertInertia("Studio/Tags/Index")
+
+	client.ActingAs(&admin).
+		Get("/studio/users?role=admin").
+		AssertOK().
+		AssertInertia("Studio/Users/Index")
 }

@@ -28,21 +28,38 @@ func (f *TagInput) Rules() validation.Rules {
 	)
 }
 
+type TagFilters struct {
+	Q string `json:"q"`
+}
+
 func Index(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.ManageTags()); err != nil {
 		return web.Fail(err)
 	}
 
-	tags, err := model.Query[models.Tag]().
+	filters, err := r.Query[TagFilters]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	query := model.Query[models.Tag]().
 		OrderBy("name").
-		WithCount("posts").
-		Get(r)
+		WithCount("posts")
+
+	if filters.Q != "" {
+		query = query.WhereGroup(func(q *model.Builder[models.Tag]) *model.Builder[models.Tag] {
+			return q.WhereContains("name", filters.Q).OrWhereLike("slug", "%"+filters.Q+"%", false)
+		})
+	}
+
+	tags, err := query.Paginate(r, r.Page(20))
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return inertia.Render("Studio/Tags/Index", inertia.Props{
-		"tags": tags,
+		"tags":    tags.WithQueryString(),
+		"filters": filters,
 	})
 }
 

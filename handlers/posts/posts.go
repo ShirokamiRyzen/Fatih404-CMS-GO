@@ -18,8 +18,9 @@ import (
 )
 
 type PostFilters struct {
-	Q      string `json:"q"`
-	Status string `json:"status"`
+	Q          string `json:"q"`
+	Status     string `json:"status"`
+	CategoryID int64  `json:"category_id"`
 }
 
 type PostInput struct {
@@ -73,15 +74,24 @@ func Index(r *web.Request) *web.Response {
 	if filters.Status == string(models.StatusDraft) || filters.Status == string(models.StatusPublished) {
 		query = query.WhereEq("status", filters.Status)
 	}
+	if filters.CategoryID > 0 {
+		query = query.WhereEq("category_id", filters.CategoryID)
+	}
 
 	posts, err := query.Paginate(r, r.Page(12))
 	if err != nil {
 		return web.Fail(err)
 	}
 
+	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Studio/Posts/Index", inertia.Props{
-		"posts":   posts.WithQueryString(),
-		"filters": filters,
+		"posts":      posts.WithQueryString(),
+		"filters":    filters,
+		"categories": categories,
 	})
 }
 
