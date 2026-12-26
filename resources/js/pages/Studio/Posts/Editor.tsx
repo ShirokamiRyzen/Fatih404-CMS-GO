@@ -78,7 +78,14 @@ export default function PostEditor({
     const [viewMode, setViewMode] = useState<ViewMode>('write');
     const [editorFormat, setEditorFormat] = useState<EditorFormat>('visual');
 
-    const { data, setData, post: submitPost, put, processing, errors } = useForm({
+    const {
+        data,
+        setData,
+        post: submitPost,
+        put,
+        processing,
+        errors,
+    } = useForm({
         title: post?.title || '',
         excerpt: post?.excerpt || '',
         content: post?.content || '<p></p>',
@@ -223,9 +230,7 @@ export default function PostEditor({
                 {data.title.trim() || 'Untitled article'}
             </h2>
 
-            {data.excerpt.trim() && (
-                <p className="text-base text-muted-foreground leading-relaxed">{data.excerpt}</p>
-            )}
+            {data.excerpt.trim() && <p className="text-base text-muted-foreground leading-relaxed">{data.excerpt}</p>}
 
             {data.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -241,12 +246,8 @@ export default function PostEditor({
             )}
 
             {data.cover_image.trim() && (
-                <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                    <img
-                        src={data.cover_image}
-                        alt={data.title || 'Cover'}
-                        className="w-full max-h-80 object-cover"
-                    />
+                <div className="aspect-[16/9] overflow-hidden rounded-lg border border-border bg-muted">
+                    <img src={data.cover_image} alt={data.title || 'Cover'} className="h-full w-full object-cover" />
                 </div>
             )}
 
@@ -596,8 +597,8 @@ export default function PostEditor({
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {data.cover_image && (
-                                <div className="relative rounded-lg overflow-hidden border border-border">
-                                    <img src={data.cover_image} alt="Cover" className="w-full h-36 object-cover" />
+                                <div className="relative aspect-[16/9] rounded-lg overflow-hidden border border-border bg-muted">
+                                    <img src={data.cover_image} alt="Cover" className="h-full w-full object-cover" />
                                     <button
                                         type="button"
                                         onClick={() => setData('cover_image', '')}

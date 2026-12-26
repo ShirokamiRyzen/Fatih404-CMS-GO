@@ -3,6 +3,7 @@ import { ArrowLeft, Clock, Eye, MessageSquare, Pencil, Reply, Trash2 } from 'luc
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import CommentContent from '@/components/CommentContent';
+import ImageLightbox, { type LightboxImage } from '@/components/ImageLightbox';
 import UserAvatar from '@/components/UserAvatar';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { sanitizeArticleHtml } from '@/lib/sanitize';
@@ -42,6 +43,20 @@ export default function BlogShow({ post }: { post: Post }) {
     const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
     const [editBody, setEditBody] = useState('');
     const [editProcessing, setEditProcessing] = useState(false);
+    const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(null);
+
+    function handleArticleContentClick(e: React.MouseEvent<HTMLDivElement>) {
+        const target = e.target;
+        if (!(target instanceof HTMLImageElement)) return;
+        if (target.closest('a[href]')) return;
+        const src = target.currentSrc || target.src;
+        if (!src) return;
+        setLightboxImage({
+            src,
+            alt: target.alt || post.title,
+            caption: target.closest('figure')?.querySelector('figcaption')?.textContent?.trim() || undefined,
+        });
+    }
 
     const safeHtml = useMemo(() => sanitizeArticleHtml(post.content), [post.content]);
     const commentTree = useMemo(() => buildCommentTree(post.comments ?? []), [post.comments]);
@@ -361,18 +376,27 @@ export default function BlogShow({ post }: { post: Post }) {
                     </header>
 
                     {post.cover_image && (
-                        <div className="mt-8 overflow-hidden rounded-xl border border-border bg-muted">
+                        <button
+                            type="button"
+                            onClick={() => setLightboxImage({ src: post.cover_image!, alt: post.title })}
+                            className="group mt-8 block w-full aspect-[16/9] overflow-hidden rounded-xl border border-border bg-muted cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            aria-label={`View full cover image: ${post.title}`}
+                        >
                             <img
                                 src={post.cover_image}
                                 alt={post.title}
-                                className="w-full max-h-[460px] object-cover"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.01]"
                             />
-                        </div>
+                        </button>
                     )}
 
                     <Separator className="my-8" />
 
-                    <div className="prose-editorial" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+                    <div
+                        className="prose-editorial prose-zoomable"
+                        onClick={handleArticleContentClick}
+                        dangerouslySetInnerHTML={{ __html: safeHtml }}
+                    />
                 </div>
 
                 {post.user && (
@@ -468,6 +492,8 @@ export default function BlogShow({ post }: { post: Post }) {
                     </div>
                 </section>
             </article>
+
+            <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
         </PublicLayout>
     );
 }

@@ -169,6 +169,10 @@
     @apply rounded-lg border border-border max-w-full h-auto my-6;
 }
 
+.prose-zoomable img {
+    @apply cursor-zoom-in transition-opacity hover:opacity-95;
+}
+
 .prose-editorial video {
     @apply rounded-lg border border-border w-full max-h-[520px] bg-black my-6;
 }
