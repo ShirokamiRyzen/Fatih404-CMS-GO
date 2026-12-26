@@ -1,9 +1,16 @@
 package mcp
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,6 +18,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
+	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
 	"app/actions"
@@ -119,6 +127,12 @@ func handleToolCall(r *web.Request, req rpcRequest) *web.Response {
 		result, toolErr = callUpdateComment(r, user, params.Arguments)
 	case "delete_comment":
 		result, toolErr = callDeleteComment(r, user, params.Arguments)
+	case "upload_media":
+		result, toolErr = callUploadMedia(r, user, params.Arguments)
+	case "list_media":
+		result, toolErr = callListMedia(r, user, params.Arguments)
+	case "delete_media":
+		result, toolErr = callDeleteMedia(r, user, params.Arguments)
 	default:
 		return rpcErr(req.ID, -32602, fmt.Sprintf("Unknown tool: %s", params.Name))
 	}
@@ -765,6 +779,218 @@ func callDeleteComment(r *web.Request, _ *models.User, raw json.RawMessage) (any
 	return map[string]any{"deleted": true, "id": comment.ID}, nil
 }
 
+const maxMCPMediaBytes = 50 << 20 // 50 MB
+
+func classifyMediaExt(ext string) (kind string, dir string, ok bool) {
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif":
+		return "image", "uploads/images", true
+	case ".mp4", ".webm", ".ogg", ".mov":
+		return "video", "uploads/videos", true
+	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md", ".csv", ".json", ".zip", ".tar", ".gz":
+		return "document", "uploads/documents", true
+	default:
+		return "", "", false
+	}
+}
+
+func detectMediaMime(ext string, data []byte) string {
+	switch strings.ToLower(ext) {
+	case ".md":
+		return "text/markdown; charset=utf-8"
+	case ".csv":
+		return "text/csv; charset=utf-8"
+	case ".json":
+		return "application/json"
+	case ".pdf":
+		return "application/pdf"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	case ".mp4":
+		return "video/mp4"
+	case ".webm":
+		return "video/webm"
+	}
+	return http.DetectContentType(data)
+}
+
+func decodeBase64Payload(raw string) ([]byte, error) {
+	trimmed := strings.TrimSpace(raw)
+	if idx := strings.Index(trimmed, ";base64,"); idx != -1 && strings.HasPrefix(trimmed, "data:") {
+		trimmed = trimmed[idx+len(";base64,"):]
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(trimmed); err == nil {
+		return decoded, nil
+	}
+	return base64.RawStdEncoding.DecodeString(trimmed)
+}
+
+func callUploadMedia(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		Filename      string `json:"filename"`
+		ContentBase64 string `json:"content_base64"`
+		SourceURL     string `json:"source_url"`
+		MimeType      string `json:"mime_type"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+
+	filename := strings.TrimSpace(filepath.Base(args.Filename))
+	sourceURL := strings.TrimSpace(args.SourceURL)
+	if (filename == "" || filename == ".") && sourceURL != "" {
+		if parsed, err := url.Parse(sourceURL); err == nil {
+			filename = strings.TrimSpace(path.Base(parsed.Path))
+		}
+	}
+	if filename == "" || filename == "." || filename == "/" {
+		return nil, fmt.Errorf("filename is required")
+	}
+
+	ext := strings.ToLower(filepath.Ext(filename))
+	kind, dir, ok := classifyMediaExt(ext)
+	if !ok {
+		return nil, fmt.Errorf("unsupported file extension %q (allowed: images/GIFs, videos, and documents like pdf/docx/xlsx/pptx/txt/md/csv/json/zip)", ext)
+	}
+
+	var data []byte
+	if strings.TrimSpace(args.ContentBase64) != "" {
+		decoded, err := decodeBase64Payload(args.ContentBase64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid base64 content: %w", err)
+		}
+		data = decoded
+	} else if sourceURL != "" {
+		parsed, err := url.Parse(sourceURL)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return nil, fmt.Errorf("source_url must be a valid http or https URL")
+		}
+		client := &http.Client{Timeout: 20 * time.Second}
+		resp, err := client.Get(sourceURL)
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch source_url: %w", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("source_url returned HTTP %d", resp.StatusCode)
+		}
+		bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxMCPMediaBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("failed to read source_url response: %w", err)
+		}
+		data = bodyBytes
+	} else {
+		return nil, fmt.Errorf("provide content_base64 or source_url")
+	}
+
+	if len(data) == 0 {
+		return nil, fmt.Errorf("uploaded file is empty")
+	}
+	if len(data) > maxMCPMediaBytes {
+		return nil, fmt.Errorf("file exceeds maximum size of 50 MB")
+	}
+
+	randBytes := make([]byte, 8)
+	if _, err := rand.Read(randBytes); err != nil {
+		return nil, err
+	}
+	baseName := strings.TrimSuffix(filename, filepath.Ext(filename))
+	safeBase := actions.Slugify(baseName)
+	if safeBase == "" {
+		safeBase = "file"
+	}
+	storedPath := path.Join(dir, hex.EncodeToString(randBytes)+"_"+safeBase+ext)
+
+	disk := storage.Use("public")
+	if err := disk.Put(r, storedPath, data); err != nil {
+		return nil, err
+	}
+
+	fileURL, err := disk.URL(r, storedPath)
+	if err != nil {
+		fileURL = "/storage/" + storedPath
+	}
+
+	mimeType := strings.TrimSpace(args.MimeType)
+	if mimeType == "" {
+		mimeType = detectMediaMime(ext, data)
+	}
+
+	record := models.Media{
+		UserID:   user.ID,
+		Disk:     "public",
+		Path:     storedPath,
+		URL:      fileURL,
+		MimeType: mimeType,
+		Kind:     kind,
+		Size:     int64(len(data)),
+	}
+	if err := model.Create(r, &record); err != nil {
+		return nil, err
+	}
+
+	return &record, nil
+}
+
+func callListMedia(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		Kind  string `json:"kind"`
+		Query string `json:"q"`
+		Page  int    `json:"page"`
+		Limit int    `json:"limit"`
+	}
+	_ = json.Unmarshal(raw, &args)
+
+	q := model.Query[models.Media]().Latest("created_at").Latest("id")
+	if !user.IsAdmin() {
+		q = q.WhereEq("user_id", user.ID)
+	}
+	if args.Kind == "image" || args.Kind == "video" || args.Kind == "document" {
+		q = q.WhereEq("kind", args.Kind)
+	}
+	if term := strings.TrimSpace(args.Query); term != "" {
+		q = q.WhereGroup(func(mq *model.Builder[models.Media]) *model.Builder[models.Media] {
+			return mq.WhereContains("path", term).OrWhereLike("url", "%"+term+"%", false)
+		})
+	}
+
+	return q.Paginate(r, mcpPage(args.Page, args.Limit, 20, 50))
+}
+
+func callDeleteMedia(r *web.Request, user *models.User, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.ID <= 0 {
+		return nil, fmt.Errorf("id is required")
+	}
+
+	media, err := model.Query[models.Media]().Find(r, args.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !user.IsAdmin() && media.UserID != user.ID {
+		return nil, fmt.Errorf("forbidden: you do not own this media file")
+	}
+
+	diskName := media.Disk
+	if diskName == "" {
+		diskName = "public"
+	}
+	_ = storage.Use(diskName).Delete(r, media.Path)
+
+	if err := model.Delete(r, &media); err != nil {
+		return nil, err
+	}
+
+	return map[string]any{"deleted": true, "id": media.ID}, nil
+}
+
 func handleResourceRead(r *web.Request, req rpcRequest) *web.Response {
 	var params struct {
 		URI string `json:"uri"`
@@ -982,6 +1208,43 @@ func toolDefinitions() []map[string]any {
 		{
 			"name":        "delete_comment",
 			"description": "Delete a comment by ID (comment author, post author, or admin).",
+			"inputSchema": map[string]any{
+				"type":     "object",
+				"required": []string{"id"},
+				"properties": map[string]any{
+					"id": map[string]any{"type": "integer"},
+				},
+			},
+		},
+		{
+			"name":        "upload_media",
+			"description": "Upload an image/GIF (.jpg, .jpeg, .png, .gif, .webp, .avif), video (.mp4, .webm, .ogg, .mov), or document (.pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .md, .csv, .json, .zip, .tar, .gz) up to 50 MB via base64 or remote URL, returning the stored URL for use in cover_image, og_image, or article content.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"filename":       map[string]any{"type": "string", "description": "File name with extension (e.g. diagram.png, demo.mp4, report.pdf)"},
+					"content_base64": map[string]any{"type": "string", "description": "Base64-encoded file bytes (or data URI)"},
+					"source_url":     map[string]any{"type": "string", "description": "Optional remote http/https URL to fetch and store instead of content_base64"},
+					"mime_type":      map[string]any{"type": "string", "description": "Optional MIME type override"},
+				},
+			},
+		},
+		{
+			"name":        "list_media",
+			"description": "List paginated uploaded media files (Admin sees all, Writer sees own) with optional kind and search filters.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"kind":  map[string]any{"type": "string", "enum": []string{"image", "video", "document"}},
+					"q":     map[string]any{"type": "string", "description": "Search path or URL"},
+					"page":  map[string]any{"type": "integer", "default": 1},
+					"limit": map[string]any{"type": "integer", "default": 20},
+				},
+			},
+		},
+		{
+			"name":        "delete_media",
+			"description": "Delete an uploaded media file by ID (owner or admin).",
 			"inputSchema": map[string]any{
 				"type":     "object",
 				"required": []string{"id"},

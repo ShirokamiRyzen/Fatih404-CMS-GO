@@ -77,6 +77,13 @@ const MCP_TOOLS = [
     { name: 'reply_comment', args: 'comment_id, body', desc: 'Reply to an existing comment.' },
     { name: 'update_comment', args: 'id, body', desc: 'Update a comment (author or admin).' },
     { name: 'delete_comment', args: 'id', desc: 'Delete a comment (author, post author, or admin).' },
+    {
+        name: 'upload_media',
+        args: 'filename?, content_base64? | source_url?, mime_type?',
+        desc: 'Upload image, GIF, video, or document (PDF, Office, TXT, MD, CSV, ZIP) and get its public URL.',
+    },
+    { name: 'list_media', args: 'kind?, q?, page?, limit?', desc: 'List uploaded media files with filters.' },
+    { name: 'delete_media', args: 'id', desc: 'Delete an uploaded media file (owner or admin).' },
 ];
 
 export default function DeveloperIndex({ tokens, appUrl }: { tokens: APIToken[]; appUrl: string }) {

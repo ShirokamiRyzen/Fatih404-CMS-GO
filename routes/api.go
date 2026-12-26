@@ -10,6 +10,7 @@ import (
 	"app/handlers/apitokens"
 	"app/handlers/apiv1"
 	"app/handlers/mcp"
+	"app/handlers/media"
 )
 
 func API(route *routing.Router, cfg *config.Config) {
@@ -29,6 +30,7 @@ func API(route *routing.Router, cfg *config.Config) {
 		route.Post("/v1/categories", apiv1.CreateCategory)
 		route.Get("/v1/tags", apiv1.ListTags)
 		route.Get("/v1/comments", apiv1.ListComments)
+		route.Post("/v1/media", media.Store)
 	})
 }
 

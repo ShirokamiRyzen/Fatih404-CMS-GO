@@ -1,10 +1,16 @@
 package feature_test
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/url"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -123,7 +129,7 @@ func TestMCPServerProtocolAndTools(t *testing.T) {
 		"jsonrpc": "2.0",
 		"id":      2,
 		"method":  "tools/list",
-	}).AssertOK().AssertJSONCount("result.tools", 14)
+	}).AssertOK().AssertJSONCount("result.tools", 17)
 
 	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
 		"jsonrpc": "2.0",
@@ -369,4 +375,95 @@ func TestMCPPaginatedFiltersAndListUsers(t *testing.T) {
 			"arguments": map[string]any{},
 		},
 	}).AssertOK().AssertJSONPath("result.isError", true)
+}
+
+func TestMCPMediaUploadListAndDelete(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	writer := client.Create(factories.User)
+
+	const token = "cms_mcp_media_1234567890abcdef1234567890abcdef"
+	seedToken(t, client, writer, token)
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/list",
+	}).AssertOK().AssertJSONCount("result.tools", 17)
+
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	if err := png.Encode(&pngBuf, img); err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "upload_media",
+			"arguments": map[string]any{
+				"filename":       "Sample Diagram.png",
+				"content_base64": base64.StdEncoding.EncodeToString(pngBuf.Bytes()),
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee("uploads/images/")
+
+	pdfBytes := []byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      3,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "upload_media",
+			"arguments": map[string]any{
+				"filename":       "Whitepaper 2026.pdf",
+				"content_base64": base64.StdEncoding.EncodeToString(pdfBytes),
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee("uploads/documents/")
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      4,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name": "upload_media",
+			"arguments": map[string]any{
+				"filename":       "bad.html",
+				"content_base64": base64.StdEncoding.EncodeToString([]byte("<h1>nope</h1>")),
+			},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", true)
+
+	docMedia, err := model.Query[models.Media]().WhereEq("kind", "document").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(docMedia.Path, "uploads/documents/") {
+		t.Fatalf("expected document path, got %q", docMedia.Path)
+	}
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      5,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_media",
+			"arguments": map[string]any{"kind": "document", "page": 1, "limit": 10},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false).AssertSee(docMedia.Path)
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{
+		"jsonrpc": "2.0",
+		"id":      6,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "delete_media",
+			"arguments": map[string]any{"id": docMedia.ID},
+		},
+	}).AssertOK().AssertJSONPath("result.isError", false)
+
+	client.AssertDatabaseMissing("media", db.Values{"id": docMedia.ID})
 }
