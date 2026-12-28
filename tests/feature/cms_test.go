@@ -17,9 +17,14 @@ import (
 	"app/tests"
 )
 
-func TestPublicBlogRendersAndFiltersByCategoryTagAndDate(t *testing.T) {
+func TestPublicBlogRendersAndAdvancedSearchFilters(t *testing.T) {
 	client := tests.New(t)
-	author := client.Create(factories.User)
+	author := client.Create(factories.User, func(u *models.User) {
+		u.Username = "alice"
+	})
+	otherAuthor := client.Create(factories.User, func(u *models.User) {
+		u.Username = "bob"
+	})
 	catGo := client.Create(factories.Category, func(c *models.Category) {
 		c.Name = "Engineering"
 		c.Slug = "engineering"
@@ -32,30 +37,46 @@ func TestPublicBlogRendersAndFiltersByCategoryTagAndDate(t *testing.T) {
 		tg.Name = "golang"
 		tg.Slug = "golang"
 	})
+	tagWeb := client.Create(factories.Tag, func(tg *models.Tag) {
+		tg.Name = "web"
+		tg.Slug = "web"
+	})
 
 	date1 := time.Date(2025, 3, 14, 10, 0, 0, 0, time.UTC)
 	date2 := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
+	cover := "/storage/uploads/images/cover.png"
 
 	p1 := client.Create(factories.Post.For(author), func(p *models.Post) {
 		p.Title = "Minimalist Go CMS"
 		p.Slug = "minimalist-go-cms"
+		p.Content = "<p>Deep dive into Go architecture</p>"
 		p.CategoryID = &catGo.ID
+		p.CoverImage = &cover
+		p.ReadingTime = 8
+		p.Views = 250
 		p.PublishedAt = &date1
 	})
-	if err := model.Attach(client.Context(), &p1, tagGo); err != nil {
+	if err := model.Attach(client.Context(), &p1, tagGo, tagWeb); err != nil {
 		t.Fatal(err)
 	}
 
-	client.Create(factories.Post.For(author), func(p *models.Post) {
+	p2 := client.Create(factories.Post.For(otherAuthor), func(p *models.Post) {
 		p.Title = "Typography Notes"
 		p.Slug = "typography-notes"
+		p.Content = "<p>Editorial spacing and hierarchy</p>"
 		p.CategoryID = &catDesign.ID
+		p.ReadingTime = 3
+		p.Views = 40
 		p.PublishedAt = &date2
 	})
+	if err := model.Attach(client.Context(), &p2, tagWeb); err != nil {
+		t.Fatal(err)
+	}
 
 	client.Create(factories.Post.For(author).State(factories.Draft), func(p *models.Post) {
 		p.Title = "Secret Draft"
 		p.Slug = "secret-draft"
+		p.Content = "<p>Minimalist secret content</p>"
 	})
 
 	client.Get("/").
@@ -63,20 +84,60 @@ func TestPublicBlogRendersAndFiltersByCategoryTagAndDate(t *testing.T) {
 		AssertInertia("Blog/Index").
 		AssertPropCount("posts.data", 2)
 
-	client.Get("/?category=engineering").
+	client.Get("/search").
+		AssertOK().
+		AssertInertia("Blog/Search").
+		AssertPropCount("posts.data", 2)
+
+	client.Get("/search?q=Minimalist&in=title").
 		AssertOK().
 		AssertPropCount("posts.data", 1).
 		AssertProp("posts.data.0.slug", "minimalist-go-cms")
 
-	client.Get("/?tag=golang").
+	client.Get("/search?q=architecture&in=content").
 		AssertOK().
 		AssertPropCount("posts.data", 1).
 		AssertProp("posts.data.0.slug", "minimalist-go-cms")
 
-	client.Get("/?year=2025&month=3&day=14").
+	client.Get("/search?category=engineering").
 		AssertOK().
 		AssertPropCount("posts.data", 1).
 		AssertProp("posts.data.0.slug", "minimalist-go-cms")
+
+	client.Get("/search?tags=golang,web&tag_mode=all").
+		AssertOK().
+		AssertPropCount("posts.data", 1).
+		AssertProp("posts.data.0.slug", "minimalist-go-cms")
+
+	client.Get("/search?tags=golang,web&tag_mode=any").
+		AssertOK().
+		AssertPropCount("posts.data", 2)
+
+	client.Get("/search?author=alice&min_read=5&min_views=100&has_cover=1").
+		AssertOK().
+		AssertPropCount("posts.data", 1).
+		AssertProp("posts.data.0.slug", "minimalist-go-cms")
+
+	client.Get("/search?year=2025&month=3&day=14").
+		AssertOK().
+		AssertPropCount("posts.data", 1).
+		AssertProp("posts.data.0.slug", "minimalist-go-cms")
+
+	client.Get("/search?date_from=2026-01-01&date_to=2026-12-31").
+		AssertOK().
+		AssertPropCount("posts.data", 1).
+		AssertProp("posts.data.0.slug", "typography-notes")
+
+	client.Get("/search?sort=most_viewed").
+		AssertOK().
+		AssertProp("posts.data.0.slug", "minimalist-go-cms")
+
+	client.Get("/search/suggestions?q=Minimalist").
+		AssertOK().
+		AssertJSON(map[string]any{
+			"query": "Minimalist",
+			"total": 1,
+		})
 
 	client.Get("/posts/secret-draft").AssertNotFound()
 }

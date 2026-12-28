@@ -83,7 +83,7 @@ func TestSEORobotsSitemapAndOpenGraphMeta(t *testing.T) {
 		p.CoverImage = &cover
 	})
 
-	res := client.Get("/og/posts/" + coverPost.Slug + "/image.jpg").
+	res := client.Get("/og/posts/"+coverPost.Slug+"/image.jpg").
 		AssertOK().
 		AssertHeader("Content-Type", "image/jpeg")
 

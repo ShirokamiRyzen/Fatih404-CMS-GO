@@ -379,7 +379,7 @@ export default function BlogShow({ post }: { post: Post }) {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             {post.status === 'draft' && <Badge variant="destructive">Draft Preview</Badge>}
                             {post.category && (
-                                <Link href={`/?category=${post.category.slug}`}>
+                                <Link href={`/search?category=${post.category.slug}`}>
                                     <Badge variant="secondary">{post.category.name}</Badge>
                                 </Link>
                             )}
@@ -420,7 +420,7 @@ export default function BlogShow({ post }: { post: Post }) {
                                 {post.tags.map((tag) => (
                                     <Link
                                         key={tag.id}
-                                        href={`/?tag=${tag.slug}`}
+                                        href={`/search?tag=${tag.slug}`}
                                         className="rounded-md border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
                                     >
                                         #{tag.name}

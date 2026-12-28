@@ -17,6 +17,8 @@ import (
 	"app/handlers/media"
 	"app/handlers/posts"
 	"app/handlers/profile"
+	"app/handlers/search"
+	"app/handlers/searchsuggestions"
 	"app/handlers/seo"
 	"app/handlers/sessions"
 	"app/handlers/tags"
@@ -29,6 +31,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/og/posts/{slug}/image.jpg", seo.OGImage).Name("seo.og.post")
 
 	route.Get("/", blog.Index).Name("home")
+	route.Get("/search", search.Index).Name("blog.search")
+	route.Get("/search/suggestions", searchsuggestions.Index).Name("blog.search.suggestions")
 	route.Get("/posts/{slug}", blog.Show).Name("blog.show")
 	route.Post("/posts/{slug}/comments", comments.Store).Name("blog.comments.store")
 
