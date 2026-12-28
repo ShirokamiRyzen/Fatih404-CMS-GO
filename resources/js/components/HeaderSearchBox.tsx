@@ -118,6 +118,8 @@ export default function HeaderSearchBox() {
             >
                 <Search className="ml-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <input
+                    id="header-search"
+                    name="q"
                     type="search"
                     value={query}
                     onChange={(e) => {
@@ -163,7 +165,7 @@ export default function HeaderSearchBox() {
             </form>
 
             {showDropdown && (
-                <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-xl border border-border bg-card shadow-lg overflow-hidden">
+                <div className="fixed inset-x-3 top-14 mt-1.5 sm:absolute sm:inset-x-auto sm:left-0 sm:right-0 sm:top-full sm:mt-2 z-50 rounded-xl border border-border bg-card shadow-lg overflow-hidden">
                     {isLoading && searchedQuery !== trimmed ? (
                         <div className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -199,7 +201,7 @@ export default function HeaderSearchBox() {
                                                     {item.excerpt}
                                                 </p>
                                             )}
-                                            <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+                                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
                                                 {item.category && (
                                                     <span className="rounded bg-muted px-1.5 py-0.5 text-foreground/80">
                                                         {item.category}
@@ -233,7 +235,7 @@ export default function HeaderSearchBox() {
                             <Link
                                 href={advancedHref}
                                 onClick={() => setIsOpen(false)}
-                                className="inline-flex items-center gap-1 font-medium text-foreground hover:underline underline-offset-4"
+                                className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-foreground hover:underline underline-offset-4"
                             >
                                 View all {total} {total === 1 ? 'result' : 'results'}
                                 <ArrowRight className="h-3.5 w-3.5" />
@@ -245,7 +247,7 @@ export default function HeaderSearchBox() {
                         <Link
                             href={advancedHref}
                             onClick={() => setIsOpen(false)}
-                            className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
+                            className="inline-flex items-center gap-1 whitespace-nowrap text-muted-foreground hover:text-foreground transition-colors"
                         >
                             <SlidersHorizontal className="h-3 w-3" />
                             Advanced Search
